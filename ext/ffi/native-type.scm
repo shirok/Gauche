@@ -98,7 +98,6 @@
 
           make-native-handle
           make-c-array-handle
-          uvector->native-handle
           null-pointer-handle
           null-pointer-handle?
 
@@ -948,10 +947,6 @@
                            (~ type'size)))])
     (%uvector->native-handle buf type offset)))
 
-;; To be removed
-(define (uvector->native-handle uv type :optional (offset 0))
-  (make-native-handle type uv offset))
-
 (define (make-c-array-handle element-type dims
                              :optional (init #f) (offset 0))
   (assume element-type <native-type>)
@@ -979,10 +974,11 @@
                             SCM_NIL
                             0))))
 
-;; If this handle is created by uvector->native-handle, the original uvector
-;; is returned.  Even if the handle is created with offset, the rturned
-;; object is the "whole" one.  Returns #f if the pointer came from
-;; elsewhere.  Note that it may return other than uvector or #f,
+;; If this handle is created by make-native-handle with uvector as init,
+;; the original uvector is returned.  Even if the handle is created with
+;; offset, the rturned object is the "whole" one.
+;; Returns #f if the pointer came from elsewhere.
+;; Note that it may return other than uvector or #f,
 ;; if we ever allow handles points into other Gauche objects.
 (define-cproc native-handle-owner (handle::<native-handle>)
   (let* ([r (-> handle owner)])
@@ -2305,7 +2301,7 @@
 
 (define-method make ((class <native-wrapper-meta>) . initargs)
   (let* ([storage (make-u8vector (~ class'native-type'size))]
-         [handle (uvector->native-handle storage (~ class'native-type))]
+         [handle (make-native-handle (~ class'native-type) storage)]
          [instance (%wrap-native-handle class handle)])
     (initialize instance initargs)
     instance))

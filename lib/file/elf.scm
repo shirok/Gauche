@@ -484,7 +484,7 @@
 (define (%read-elf-header u8 path)
   (when (< (u8vector-length u8) (~ elf-ident-struct'size))
     (error "File is not ELF:" path))
-  (rlet1 ih (uvector->native-handle u8 elf-ident-struct 0)
+  (rlet1 ih (make-native-handle elf-ident-struct u8 0)
     (unless (equal? (coerce-to <u8vector> (wrap-native-handle (native. ih 'magic)))
                     ELF_MAGIC)
       (error "Not an ELF file:" path))))
@@ -518,7 +518,7 @@
     (if (>= i phnum)
       (reverse acc)
       (let* ([off (+ phoff (* i phentsize))]
-             [h   (uvector->native-handle u8 ph-type off)]
+             [h   (make-native-handle ph-type u8 off)]
              [co  (native. h 'offset)]
              [fz  (native. h 'filesz)])
         (loop (+ i 1)
@@ -542,7 +542,7 @@
     (if (>= i shnum)
       (values (reverse secs) (reverse names) (reverse links))
       (let* ([off  (+ shoff (* i shentsize))]
-             [h    (uvector->native-handle u8 sh-type off)]
+             [h    (make-native-handle sh-type u8 off)]
              [t    (native. h 'type)]
              [co   (native. h 'offset)]
              [sz   (native. h 'size)]
