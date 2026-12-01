@@ -15575,6 +15575,7 @@ you access native data from Scheme world (@pxref{Native handles}).
 * Representation-specific types::
 * Native type signature::
 * Native handles::
+* C data converters::
 @end menu
 
 @node Derived and aggregate native types, Representation-specific types, Native type utilities, Native type utilities
@@ -15748,7 +15749,7 @@ native handle with a C array type
 can be accessed with @code{native-aref} (@pxref{Native handles}).
 @end deftp
 
-@defun make-c-array-type element-type element-type dimensions
+@defun make-c-array-type element-type dimensions
 @c MOD gauche.native-type
 Creates a C array type, whose elements are of type @var{element-type},
 which must be a native type.
@@ -16337,7 +16338,7 @@ See above for the specification of a native type signature.
 Returns a native type signature that denotes the given native type.
 @end defun
 
-@node Native handles,  , Native type signature, Native type utilities
+@node Native handles, C data converters, Native type signature, Native type utilities
 @subsection Native handles
 @c NODE ネイティブハンドル
 
@@ -16547,11 +16548,11 @@ Sets @var{val} to the field @var{slot} of c-struct or c-union @var{handle}.
 This takes the pointer to an element inside an aggregate data
 referenced by @var{handle}.  The @var{handle} must be a
 native handle of an aggregate type (c-struct, c-union, or c-array),
-or of a poitner to an aggregate type.
-is signaled if other type of native handle is given.
+or of a pointer to an aggregate type.
+An error is signaled if other type of native handle is given.
 
 If @var{handle} is a c-struct or c-union, @var{selector} must
-be a symbol naming its field.  A c-poitner handle points to
+be a symbol naming its field.  A c-pointer handle points to
 the field is returned.  If @var{selector} is omitted, a c-pointer
 handle to the struct/union itself is returned.
 
@@ -16716,15 +16717,52 @@ Returns @code{#t} if @code{obj} is a native handle representing
 NULL pointer (of any c-pointer type), @code{#f} otherwise.
 @end defun
 
-@defun c-char*->string handle :optional size
-@defunx c-char*->string/shared handle :optional size
+
+@node C data converters,  , Native handles, Native type utilities
+@subsection C data converters
+@c NODE Cデータの変換
+
+C's type is loose and often it's up to the
+caller how to interpret values.
+These are procedures useful to fill the gap between C types and
+Scheme types.
+
+@subsubheading Booleans
+
+Native type @code{<c-bool>} maps C's @code{_Bool} to Scheme's
+@code{<boolean>} and vice versa.  However, legacy C code tends
+to use @code{int} as a boolean.  The following procedures map
+integer values and boolean values.
+
+Note that you shound't use @code{<c-bool>}
+(or @code{(native-type 'bool)}) where C function actually uses
+@code{int}, especially as a return value.  C's @code{_Bool} is
+one byte value and @code{<c-bool>} only looks at the lower 8 bits.
+
+@defun c-int->boolean n
 @c MOD gauche.native-type
+The argument must be a number.
+Returns @code{#f} if @var{n} is zero, @code{#t} otherwise.
+@end defun
+
+@defun boolean->c-int b
+@c MOD gauche.native-type
+Returns 0 if @var{b} is @code{#f}, 1 otherwise.
+@end defun
+
+@subsubheading Strings
+
 As C doesn't provide a dedicated string type, it's up to the user
 to ``interpret'' an octet arrays as a string.  These procedures
 do the interpretation.
 
 ``Octet type'' is one of native type @code{<c-char>}, @code{<int8>},
-or @code{<uint8>}.  The @var{handle} argument must be either a pointer
+or @code{<uint8>}.
+
+@defun c-char*->string handle :optional size
+@defunx c-char*->string/shared handle :optional size
+@c MOD gauche.native-type
+The @var{handle} argument must be either a pointer
 to an octet type, or a 1-dimensional array of an octet type.
 
 The @var{size} argument may be a nonnegative exact integer, or
