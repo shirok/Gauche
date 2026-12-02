@@ -283,7 +283,7 @@
 ;;;---------------------------------------------------
 (test-section "pointer arithmetic")
 
-(let ([h (make-native-handle (native-type 'char*) "abcde")])
+(let ([h (make-native-handle 'char* "abcde")])
   (test* "native-pointer+ (char*)" #\c
          (native* (native-pointer+ h 2)))
   (test* "native-pointer+ (char*)" (test-error <error> #/Offset out of range/)
@@ -295,7 +295,7 @@
   )
 
 
-(let ([h (make-native-handle (native-type 'void*) (make-u8vector 16))])
+(let ([h (make-native-handle 'void* (make-u8vector 16))])
   (test* "native-pointer+ (void*)"
          '#u8(0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1)
          (begin
@@ -303,7 +303,7 @@
                  #x01010101_01010101)
            (native-handle-owner h))))
 
-(let ([h (make-native-handle (native-type 'int32_t*) #s32(0 -10 -20 -30))])
+(let ([h (make-native-handle 'int32_t* #s32(0 -10 -20 -30))])
   (test* "native-pointer+ (int32_t*)" -20
          (native* (native-pointer+ h 2)))
   (test* "native-pointer+ (int32_t)" (test-error <error> #/Offset out of range/)
@@ -667,7 +667,7 @@
                  (native. (bc 0 s2) 'c)))))
 
 (let* ([h (make-native-handle
-           (native-type '(.struct (x::(.struct (y::int8_t)))))
+           '(.struct (x::(.struct (y::int8_t))))
            '#u8(11))])
   (test* "cascading native." 11 (native. h 'x 'y))
   (test* "cascading native.-set!" 22
@@ -1111,18 +1111,18 @@
 (test-section "string handling")
 
 (let* ([data '#u8(#x41 #x42 #x43 #x44 #x00)]
-       [p-uint (make-native-handle (native-type 'uint8_t*) data)]
-       [p-int  (make-native-handle (native-type 'int8_t*) data)]
-       [p-char (make-native-handle (native-type 'char*) data)]
-       [a-uint-unb (make-native-handle (native-type '(.array uint8_t (*))) data)]
-       [a-int-unb  (make-native-handle (native-type '(.array int8_t (*))) data)]
-       [a-char-unb (make-native-handle (native-type '(.array char (*))) data)]
-       [a-uint (make-native-handle (native-type '(.array uint8_t (5))) data)]
-       [a-int  (make-native-handle (native-type '(.array int8_t (5))) data)]
-       [a-char (make-native-handle (native-type '(.array char (5))) data)]
-       [a-uint-less (make-native-handle (native-type '(.array uint8_t (2))) data)]
-       [a-int-less  (make-native-handle (native-type '(.array int8_t (2))) data)]
-       [a-char-less (make-native-handle (native-type '(.array char (2))) data)])
+       [p-uint (make-native-handle 'uint8_t* data)]
+       [p-int  (make-native-handle 'int8_t* data)]
+       [p-char (make-native-handle 'char* data)]
+       [a-uint-unb (make-c-array-handle 'uint8_t '(*) data)]
+       [a-int-unb  (make-c-array-handle 'int8_t '(*) data)]
+       [a-char-unb (make-c-array-handle 'char '(*) data)]
+       [a-uint (make-c-array-handle 'uint8_t '(5) data)]
+       [a-int  (make-c-array-handle 'int8_t '(5) data)]
+       [a-char (make-c-array-handle 'char '(5) data)]
+       [a-uint-less (make-c-array-handle 'uint8_t 2 data)]
+       [a-int-less  (make-c-array-handle 'int8_t 2 data)]
+       [a-char-less (make-c-array-handle 'char 2 data)])
   (define-syntax t*
     (syntax-rules ()
       [(_ expect size src ...)
@@ -1165,7 +1165,7 @@
                    [(_ msg expect type str)
                     (test* msg expect
                            (let* ([v (make-u8vector 6 #xff)]
-                                  [h (make-native-handle (native-type 'type) v)])
+                                  [h (make-native-handle 'type v)])
                              (string->c-char*! h str)
                              v))])])
   (t* "string->c-char*! (char array)" '#u8(65 66 67 0 255 255)
@@ -1243,8 +1243,7 @@
 (let* ([requested #f]
        [alloc (^[size]
                 (set! requested size)
-                (make-native-handle (native-type 'char*)
-                                    (make-u8vector (* size 2) #xff)))]
+                (make-native-handle 'char* (make-u8vector (* size 2) #xff)))]
        [c (string->c-char* "abc" alloc)])
   (test* "string->c-char* (allocator's request)" 4 requested)
   (test* "string->c-char* (allocator's handle is used as is)"
@@ -1258,9 +1257,7 @@
 (test* "string->c-char* (allocator returns too small a buffer)"
        (test-error <error> #/room for 2 octets/)
        (string->c-char* "abc"
-                        (^[size]
-                          (make-native-handle
-                           (native-type '(.array char (2)))))))
+                        (^[size] (make-c-array-handle 'char 2))))
 (test* "string->c-char* (allocator returns non-handle)" (test-error <error>)
        (string->c-char* "abc" (^[size] <int>)))
 (test* "string->c-char* (bad allocator)" (test-error <error>)
@@ -1272,7 +1269,7 @@
 
 ;; To store into the middle of a buffer, the caller adjusts the pointer.
 (let* ([v (make-u8vector 6 #xff)]
-       [h (make-native-handle (native-type 'char*) v)])
+       [h (make-native-handle 'char* v)])
   (test* "string->c-char*! with adjusted pointer" '#u8(255 255 65 66 67 0)
          (begin (string->c-char*! (native-pointer+ h 2) "ABC") v))
   (test* "string->c-char*! with adjusted pointer (overflow)"

@@ -923,10 +923,11 @@
                             SCM_NIL
                             0))))
 
-(define (make-native-handle type :optional (init #f) (offset 0))
+(define (make-native-handle type-or-signature :optional (init #f) (offset 0))
+  (define type (native-type type-or-signature))
   (assume (or (c-pointer-type? type)
               (c-aggregate-type? type))
-    "Type must be native pointer or aggregate type, but got:" type)
+    "Type must be native pointer or aggregate type, but got:" type-or-signature)
   (assume-type init (<?> (</> <uvector> <string>))
     "Init argument must be a string or a uvector, but got:" init)
   (assume (or init (zero? offset))
@@ -947,10 +948,11 @@
                            (~ type'size)))])
     (%uvector->native-handle buf type offset)))
 
-(define (make-c-array-handle element-type dims
+(define (make-c-array-handle element-type-or-signature dims
                              :optional (init #f) (offset 0))
-  (assume element-type <native-type>)
-  (make-native-handle (make-c-array-type element-type dims) init offset))
+  (make-native-handle (make-c-array-type (native-type element-type-or-signature)
+                                         dims)
+                      init offset))
 
 ;; The handle pointing into a region originally pointed
 (define-cproc make-internal-handle (base::<native-handle>
@@ -1751,7 +1753,7 @@
   (let* ([size (+ (string-size str) 1)]
          [buf (if allocator
                 (allocator size)
-                (make-native-handle (make-c-array-type <c-char> `(,size))))])
+                (make-c-array-handle <c-char> size))])
     (string->c-char*! buf str)
     buf))
 

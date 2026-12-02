@@ -168,12 +168,10 @@
          (when (= (~ <intptr_t>'size) 8)
            (t "18446744073709551615 -9223372036854775808"
               (Fsvar "%llu %lld" (- (expt 2 64) 1) (- (expt 2 63)))))
-         (t "hi!" (Fsvar "%s!" (make-native-handle (native-type 'char*)
-                                                   (u8vector 104 105 0))))
+         (t "hi!" (Fsvar "%s!" (make-native-handle 'char* (u8vector 104 105 0))))
          (t "x=1.0 y=hi z=2"
             (Fsvar "x=%.1f y=%s z=%d" 1.0
-                   (make-native-handle (native-type 'char*)
-                                       (u8vector 104 105 0))
+                   (make-native-handle 'char* (u8vector 104 105 0))
                    2))
          (t (test-error <error> #/variadic argument 2 must be/)
             (Fsvar "%d" 'x))
@@ -397,7 +395,7 @@
          ;; pointer arg test: pass int array, callback dereferences with
          ;; native-aref
          (let* ([uv (u32vector 10 20 30 40 50)]
-                [p (make-native-handle (native-type 'int*) uv)])
+                [p (make-native-handle 'int* uv)])
            (t 30 (Fcb-pi-i cb-pderef p 2))
            (t 50 (Fcb-pi-i cb-pderef p 4)))
 

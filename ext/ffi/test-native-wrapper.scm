@@ -69,8 +69,7 @@
   )
 
 (let ()
-  (define st (native-type '(.struct st (a::int b::int))))
-  (define h (make-native-handle st))
+  (define h (make-native-handle '(.struct st (a::int b::int))))
   (define w)
 
   (test* "wrapping pointer to struct" #t
@@ -175,8 +174,7 @@
 
 ;; arrays
 (let ()
-  (define a1 (native-type '(.array int (10))))
-  (define h (make-native-handle a1))
+  (define h (make-c-array-handle 'int 10))
   (define w)
 
   (dotimes [i 10]
@@ -195,8 +193,7 @@
   )
 
 (let ()
-  (define a1 (native-type '(.array int8_t (10 5))))
-  (define h (make-native-handle a1))
+  (define h (make-c-array-handle 'int8_t '(10 5)))
   (define w)
 
   (dotimes [i 10]
@@ -222,8 +219,7 @@
   (test* "wrapped array subarray set" '(-1 -2 -3 -4 -5)
          (begin
            (set! (~ w 3)
-                 (make-native-handle (native-type '(.array int8_t (5)))
-                                     '#s8(-1 -2 -3 -4 -5)))
+                 (make-c-array-handle 'int8_t '(5) '#s8(-1 -2 -3 -4 -5)))
            (coerce-to <list> (~ w 3))))
   )
 

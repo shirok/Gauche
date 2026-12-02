@@ -16564,13 +16564,11 @@ returned.  If @var{selector} is omitted, a c-pointer handle
 to the array itself is returned.
 
 @example
-(define ts (native-type '(.struct (a::int))))
-(define hs (make-native-handle ts))
+(define hs (make-native-handle '(.struct (a::int))))
 
 (native& hs 'a) @result{} #<native-handle <int*>@@0x726ffcc1a060>
 
-(define ta (native-type '(.array int (10))))
-(define ha (make-native-handle ta))
+(define ha (make-native-handle '(.array int (10))))
 
 (native& ha 3) @result{} #<native-handle <int*>@@0x726ffcccd42c>
 @end example
@@ -16663,7 +16661,8 @@ of the type size are copied.
 @c MOD gauche.native-type
 This creates a native handle of native type @var{type}, using
 a uniform vector as a backing memory.
-@var{type} must be a pointer or an aggregate native type.
+@var{type} must be a pointer or an aggregate native type,
+or a native type signature represents a pointer or an aggregate native type.
 
 The @var{init} argument must be @code{#f}, a uniform vector,
 or a string.  If it is omitted or @code{#f}, a u8vector with the
@@ -16692,12 +16691,39 @@ You can use any type of uniform vector as @var{init}, but other than
 is exposed as the binary data.
 
 @example
-(define ip (make-native-handle (native-type 'int32_t*)
+(define ip (make-native-handle 'int32_t*
                                '#u8(#xff #xff #xff #xff)))
 
 ip @result{} #<native-handle <int32*>@@0x7d6fbf442ff0>
 
 (native* ip) @result{} -1
+@end example
+@end defun
+
+@defun make-c-array-handle etype dimensions :optional init offset
+@c MOD gauche.native-type
+This is a shortcut for @code{(make-native-type `(.array ,etype ,dimensions) init offset)}.
+It is frequenty used in FFI, so it's worth a dedicated shortcut.
+
+Allowed values of @var{dimensions} is a list of fixnums, with the first
+element may optionally be a symbol @code{*}.  If the array is one-dimensional,
+single fixnum is allowed for the convenience.
+
+One common usage of array handle is to interface with a C function
+that takes a pointer to a primitive type to be filled.
+Instaed of passing ``address of variable'' as in C, you can
+create a single-element array and passes it to such a parameter:
+
+@example
+extern int get_doubleval(double* /*out*/);
+@end example
+
+@example
+(define-c-function get-doubleval '(double*) 'int)
+
+(define a (make-c-array-handle 'double 1))
+(get-doubleval a)
+(native-aref a 0) => double value
 @end example
 @end defun
 
