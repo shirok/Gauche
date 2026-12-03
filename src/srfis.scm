@@ -1904,3 +1904,15 @@ Supported by the module @code{srfi.277} (@pxref{Cyclic ports}).
 
 循環ポート
 モジュール@code{srfi.277}でサポートされます (@ref{Cyclic ports}参照)。
+
+
+srfi-282, srfi-282
+()
+
+Additional R7RS (Type) Predicates
+The procedures are built-in.  You can import them from @code{srfi.282}
+for the compatibility.
+
+追加のR7RS型述語
+手続きは組み込みになっていますが、互換性のため@code{srfi.282}からも
+インポートできます。

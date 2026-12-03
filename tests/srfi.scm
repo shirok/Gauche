@@ -3417,6 +3417,23 @@
 ;; srfi-277 depends on gauche.vport, and tested in ext/vport.
 
 ;;-----------------------------------------------------------------------
-;; srfi-282 depends on multiple extension modules, so its tests are in srfi2.scm
+;; srfi-281 depends on multiple extension modules, so its tests are in srfi2.scm
+
+;;-----------------------------------------------------------------------
+;; Additional R7RS (Type) predicates
+
+(test-section "SRFI-282")
+
+(define-module srfi-282-tests
+  (use gauche.test)
+  (use srfi.282)
+  (test-module 'srfi.282)
+
+  (test* "environment?" #t (environment? (interaction-environment)))
+  (test* "environment?" #f (environment? 'foo))
+
+  (test* "parameter?" #t (parameter? (make-parameter #f)))
+  (test* "parameter?" #f (parameter? (lambda (:optional x) #f)))
+  )
 
 (test-end)
