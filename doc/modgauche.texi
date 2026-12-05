@@ -10640,7 +10640,7 @@ in subsystems.
 @item @code{:c-headers} (@var{header-name} @dots{})
 Specify a list of headers of the library.
 If you only use C functions and C callbacks with standard
-types, you don't
+types, you don't<
 need this.  On the other hand, if you use C constants
 (@code{#define}d macro constants) or C enums,
 you need to specify this, as their information cannot
@@ -15988,6 +15988,23 @@ it is not much useful to display anonymous enum type in error messages.
 Returns the enum tag of a c-enum type @var{type}.  If the type doesn't
 have a tag, @code{#f} is returned.
 @end defun
+
+@defun c-enum-type-base-type type
+@c MOD gauche.native-type
+Returns the base type of a c-enum type @var{type}.  The base type is a
+native integral type to be used to store the value of the enum type.
+If @var{typespec} is given to the @code{make-c-enum-type}, the type
+specified by @var{typespec} is used as the base type.  Otherwise,
+the value of @code{default-c-enum-base-type} is used.
+@end defun
+
+@defun default-c-enum-base-type
+@c MOD gauche.native-type
+Returns a native integral type to be used as the base type of
+c-enum types when the base type isn't explicitly specified,
+or is not known when c-enum type is created.
+@end defun
+
 
 @defun c-enum-type-enumerator-alist type
 @c MOD gauche.native-type
