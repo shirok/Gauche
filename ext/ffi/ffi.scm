@@ -179,9 +179,11 @@
 ;;
 ;;  <type> is an evaluated expression yielding a typespec.  It must
 ;;  match the C type of the variable.
-;;  Pointer types are allowed; array, function, struct and union types
-;;  are not supported yet.  A NULL <c-string> is read as #f, and setting
-;;  #f stores NULL.
+;;  Pointer types are allowed; function types are not.  A NULL <c-string>
+;;  is read as #f, and setting #f stores NULL.
+;;  A variable of array, struct or union type is read as a native handle
+;;  that refers to the variable's storage, bounded by the type's size;
+;;  set! to such a variable is not supported yet.
 ;;
 
 ;;;
@@ -283,17 +285,27 @@
     (values specs #f)))
 
 ;; Called by the subsystems at runtime, to reject the variable types
-;; define-c-variable doesn't support.
+;; define-c-variable can't have.
 (define (%check-cvar-type cvar)
   (let1 type (~ cvar'type)
-    (when (or (c-aggregate-type? type)
-              (c-array-type? type)
-              (c-function-type? type))
-      (errorf "define-c-variable: ~a: array, function, struct and union \
-               types are not supported yet" (~ cvar'scheme-name)))
+    (when (c-function-type? type)
+      (errorf "define-c-variable: ~a: variable can't have a function type"
+              (~ cvar'scheme-name)))
     (when (eq? type <void>)
       (errorf "define-c-variable: ~a: variable can't be void"
-              (~ cvar'scheme-name)))))
+              (~ cvar'scheme-name)))
+    (when (and (c-struct/union-type? type)
+               (not (c-struct/union-type-complete? type)))
+      (errorf "define-c-variable: ~a: variable can't have an incomplete \
+               type ~a" (~ cvar'scheme-name) (~ type'name)))))
+
+;; Whether the generated code of :stub and :aot subsystems needs the type
+;; of the variable at runtime, to box the value (pointer types) or to make
+;; the handle (aggregate types).  Such types are passed to ffisetup.
+(define (%cvar-needs-type? cvar)
+  (let1 type (~ cvar'type)
+    (or (c-pointer-like-type? type)
+        (c-aggregate-type? type))))
 
 ;; Called by the subsystem macros.  Returns a form that binds the name of
 ;; a define-c-variable to an identifier macro, which turns a reference
@@ -663,8 +675,9 @@
 ;;
 ;; pointer-ret-types   : return types of the pointer-returning functions, in
 ;;                       order, followed by the types of the pointer-typed
-;;                       variables, in order; ffisetup stores them in the
-;;                       static type variables used when boxing the values.
+;;                       and aggregate-typed variables, in order; ffisetup
+;;                       stores them in the static type variables used when
+;;                       boxing the values or making the handles.
 ;; variadic-type-infos : (fixed-arg-types . ret-type) per variadic function,
 ;;                       in order; these populate the sub-stub type variables
 ;;                       %generate-float-substub needs at call time.
@@ -689,7 +702,7 @@
                               (~ cdef'return-type)))
                 cdef-instances)
     (filter-map (^[cdef] (and (is-a? cdef <foreign-c-variable>)
-                              (c-pointer-like-type? (~ cdef'type))
+                              (%cvar-needs-type? cdef)
                               (~ cdef'type)))
                 cdef-instances))
    (filter-map (^[cdef] (and (is-a? cdef <foreign-c-function>)

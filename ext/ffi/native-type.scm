@@ -976,6 +976,13 @@
                             SCM_NIL
                             0))))
 
+;; Returns a handle of aggregate TYPE pointing to the same address as BASE,
+;; whose region covers exactly TYPE's storage, [ptr, ptr+size), or unknown
+;; if TYPE is unbounded.  See Scm_MakeNativeHandleSimple.
+(define-cproc %make-type-bounded-handle (type::<native-type>
+                                         base::<native-handle>)
+  (return (Scm_MakeNativeHandleSimple (-> base ptr) (SCM_OBJ type))))
+
 ;; If this handle is created by make-native-handle with uvector as init,
 ;; the original uvector is returned.  Even if the handle is created with
 ;; offset, the rturned object is the "whole" one.

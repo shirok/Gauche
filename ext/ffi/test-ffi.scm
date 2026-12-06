@@ -996,14 +996,6 @@
               (set! f-var-double 2.0)
               (abs f-var-double)))
 
-     (test* (tname "define-c-variable rejects struct type")
-            (test-error <error> #/struct and union types are not supported/)
-            (let1 m (make-module #f)
-              (eval '(use gauche.ffi) m)
-              (eval `(define-type foo ,foo) m)
-              (eval `(with-ffi (dlopen "./f") (:subsystem ,,subsystem)
-                       (define-c-variable f-var-foo foo))
-                    m)))
      (test* (tname "define-c-variable, undefined symbol")
             (test-error <error> #/symbol no_such_var not found/)
             (let1 m (make-module #f)
@@ -1025,6 +1017,88 @@
 (define-var-test-module ffi-var-stub-sandbox :stub)
 (when (ffi-subsystem-available? :native)
   (eval '(define-var-test-module ffi-var-native-sandbox :native)
+        (current-module)))
+
+;; Variables of aggregate types.
+(define-macro (define-var-aggregate-test-module modname subsystem)
+  `(define-module ,modname
+      (use gauche.test)
+      (use gauche.ffi)
+      (use gauche.native-type)
+
+      (define-type foo (native-type
+                        '(.struct foo (c::char i::int s::short
+                                               l::long f::float d::double))))
+
+      (with-ffi (dlopen "./f") (:subsystem ,subsystem)
+        (define-c-variable f-var-foo foo)
+        (define-c-variable f-var-pfoo (make-c-pointer-type foo))
+        (define-c-variable f-var-iarr (make-c-array-type <int> '(4)))
+        (define-c-variable f-var-uarr (make-c-array-type <int> '*))
+        (define-c-function f-var-reset () 'void))
+      (f-var-reset)
+
+      (define (tname name) (format "~a (~s)" name ,subsystem))
+
+      (define (with-ffi-in-new-module form)
+        (let1 m (make-module #f)
+          (eval '(use gauche.ffi) m)
+          (eval '(use gauche.native-type) m)
+          (eval `(with-ffi (dlopen "./f") (:subsystem ,,subsystem) ,form) m)))
+
+      (test* (tname "define-c-variable, struct") '(#t #\a 1 5.0)
+             (list (c-struct-handle? f-var-foo)
+                   (native. f-var-foo 'c)
+                   (native. f-var-foo 'i)
+                   (native. f-var-foo 'd)))
+      (test* (tname "define-c-variable, struct handle is the same") #t
+             (eq? f-var-foo f-var-foo))
+      (test* (tname "define-c-variable, struct write-through") 7
+             (begin (set! (native. f-var-foo 'i) 7)
+                    (native. f-var-pfoo 'i)))
+      (test* (tname "define-c-variable, struct handle is bounded")
+             (test-error <error> #/does not fit/)
+             (cast-handle (make-c-array-type <c-char> (list (+ (~ foo'size) 1)))
+                          f-var-foo))
+      (test* (tname "define-c-variable, set! struct")
+             (test-error <error> #/aggregate type .* not supported yet/)
+             (set! f-var-foo f-var-foo))
+
+      (test* (tname "define-c-variable, array") '(#t 1 2 3 4)
+             (cons (c-array-handle? f-var-iarr)
+                   (map (cut native-aref f-var-iarr <>) (iota 4))))
+      (test* (tname "define-c-variable, array write-through") '(1 2 3 40)
+             (begin (set! (native-aref f-var-iarr 3) 40)
+                    (map (cut native-aref f-var-iarr <>) (iota 4))))
+      (test* (tname "define-c-variable, array handle is bounded")
+             (test-error <error> #/does not fit/)
+             (cast-handle (make-c-array-type <int> '(5)) f-var-iarr))
+      (test* (tname "define-c-variable, set! array")
+             (test-error <error> #/aggregate type .* not supported yet/)
+             (set! f-var-iarr f-var-iarr))
+
+      (test* (tname "define-c-variable, unsized array") '(10 20 30)
+             (map (cut native-aref f-var-uarr <>) (iota 3)))
+      (test* (tname "define-c-variable, unsized array write-through") 25
+             (begin (set! (native-aref f-var-uarr 1) 25)
+                    (native-aref f-var-uarr 1)))
+
+      (test* (tname "define-c-variable, incomplete struct")
+             (test-error <error> #/incomplete type/)
+             (with-ffi-in-new-module
+              '(define-c-variable f-var-foo (make-c-struct-type 'foo #f))))
+      (test* (tname "define-c-variable, function type")
+             (test-error <error> #/function type/)
+             (with-ffi-in-new-module
+              '(define-c-variable f-var-foo
+                 (make-c-function-type <void> '()))))
+
+      (f-var-reset)))
+
+(define-var-aggregate-test-module ffi-var-aggregate-stub-sandbox :stub)
+(when (ffi-subsystem-available? :native)
+  (eval '(define-var-aggregate-test-module ffi-var-aggregate-native-sandbox
+           :native)
         (current-module)))
 
 ;;;----------------------------------------------------------

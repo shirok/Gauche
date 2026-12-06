@@ -76,6 +76,8 @@ extern const char *f_var_null_str;
 extern const char *f_var_maybe_str;
 extern struct foo f_var_foo;
 extern struct foo *f_var_pfoo;
+extern int f_var_iarr[4];
+extern int f_var_uarr[];
 extern int f_var_int_get(void);
 extern double f_var_double_get(void);
 extern void f_var_reset(void);

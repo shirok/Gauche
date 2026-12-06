@@ -298,4 +298,36 @@
                          ((with-module aotvar f-var-int-get))))
                 (current-module)))))
 
+;; Global C variables of aggregate types.  They are read as native handles
+;; referring to the variables' storage.
+(test-aot-module
+ "aotvaragg"
+ `((define-module aotvaragg
+     (use gauche.ffi)
+     (use gauche.native-type)
+     (export probe))
+   (select-module aotvaragg)
+   (define-type foo (native-type
+                     '(.struct foo (c::char i::int s::short
+                                            l::long f::float d::double))))
+   (with-ffi (dlopen "./f") ()
+     (define-c-variable f-var-foo foo)
+     (define-c-variable f-var-pfoo (make-c-pointer-type foo))
+     (define-c-variable f-var-iarr (make-c-array-type <int> '(4)))
+     (define-c-variable f-var-uarr (make-c-array-type <int> '*)))
+   (define (probe)
+     (list (c-struct-handle? f-var-foo)
+           (eq? f-var-foo f-var-foo)
+           (native. f-var-foo 'd)
+           (begin (set! (native. f-var-foo 'i) 7)
+                  (native. f-var-pfoo 'i))
+           (begin (set! (native-aref f-var-iarr 3) 40)
+                  (map (cut native-aref f-var-iarr <>) (iota 4)))
+           (native-aref f-var-uarr 2)
+           (guard (e [else 'bounded])
+             (cast-handle (make-c-array-type <int> '(5)) f-var-iarr))
+           (guard (e [else 'set-error]) (set! f-var-foo f-var-foo)))))
+ '(#t #t 5.0 7 (1 2 3 40) 30 bounded set-error)
+ '((with-module aotvaragg probe)))
+
 (test-end)

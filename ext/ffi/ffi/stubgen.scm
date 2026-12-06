@@ -322,8 +322,12 @@
 (define (cvar-ptr-varname cvar)    (ffi-cname "ffi_var_~a" (~ cvar'c-name)))
 (define (cvar-getter-fname cvar)   (ffi-cname "ffi_getter_~a" (~ cvar'c-name)))
 (define (cvar-setter-fname cvar)   (ffi-cname "ffi_setter_~a" (~ cvar'c-name)))
-;; Only for pointer-typed variables: the type to box the value with.
+;; Only for pointer-typed and aggregate-typed variables: the type to box
+;; the value with, or to make the handle with.
 (define (cvar-type-varname cvar)   (ffi-cname "ffi_vartype_~a" (~ cvar'c-name)))
+;; Only for aggregate-typed variables: the native handle referring to the
+;; variable's storage, made in ffisetup.  The getter returns it.
+(define (cvar-handle-varname cvar) (ffi-cname "ffi_varhandle_~a" (~ cvar'c-name)))
 
 ;; The name the runtime float sub-stub machinery keys off.  The generated
 ;; code passes it to %generate-float-substub, which derives from it both a C
@@ -851,28 +855,43 @@
 
 ;; Emit the static variables for one <foreign-c-variable> (decl section).
 ;; e.g.: static int *ffi_var_my_counter = NULL;
+;; A variable of aggregate type is only accessed through the handle, so
+;; we don't need a typed pointer to it.
 (define (emit-cvar-decls cvar)
   (%check-cvar-type cvar)
-  (cgen-decl (format "static ~a *~a = NULL;"
-                     (%type->c-type (~ cvar'type)) (cvar-ptr-varname cvar)))
-  (when (c-pointer-like-type? (~ cvar'type))
+  (if (c-aggregate-type? (~ cvar'type))
+    (cgen-decl (format "static ScmObj ~a = SCM_FALSE;"
+                       (cvar-handle-varname cvar)))
+    (cgen-decl (format "static ~a *~a = NULL;"
+                       (%type->c-type (~ cvar'type)) (cvar-ptr-varname cvar))))
+  (when (%cvar-needs-type? cvar)
     (cgen-decl (format "static ScmObj ~a = SCM_FALSE;"
                        (cvar-type-varname cvar)))))
 
 ;; Emit the getter and setter SUBRs for one <foreign-c-variable>.
-;; A NULL <c-string> is mapped to #f, both ways.
 (define (emit-cvar-subrs cvar)
+  (if (c-aggregate-type? (~ cvar'type))
+    (emit-aggregate-cvar-subrs cvar)
+    (emit-scalar-cvar-subrs cvar)))
+
+;; Returns C code to raise an error if the variable isn't set up yet.
+;; NAME-LIT is a C string literal of the Scheme name.  It is passed as an
+;; argument of Scm_Error, not in the format string, for the name may
+;; contain '%'.
+(define (cvar-guard-code not-ready-cexpr name-lit)
+  (format "    if (~a)\
+         \n        Scm_Error(\"FFI: %s is not initialized; \
+                             call with-ffi first\", ~a);"
+          not-ready-cexpr name-lit))
+
+;; A NULL <c-string> is mapped to #f, both ways.
+(define (emit-scalar-cvar-subrs cvar)
   (let* ([type     (~ cvar'type)]
          [ptr-var  (cvar-ptr-varname cvar)]
-         ;; Passed as an argument of Scm_Error, not in the format string,
-         ;; for the name may contain '%'.
          [name-lit (cgen-safe-string (symbol->string (~ cvar'scheme-name)))]
          [cstring? (eq? type <c-string>)]
          [type-var (and (c-pointer-like-type? type) (cvar-type-varname cvar))]
-         [guard    (format "    if (~a == NULL)\
-                         \n        Scm_Error(\"FFI: %s is not initialized; \
-                                             call with-ffi first\", ~a);"
-                           ptr-var name-lit)])
+         [guard    (cvar-guard-code #"~ptr-var == NULL" name-lit)])
     ;; Getter
     (cgen-body
      (format "static ScmObj ~a(ScmObj *args SCM_UNUSED, int nargs SCM_UNUSED, void *data SCM_UNUSED)"
@@ -900,6 +919,33 @@
      (format "        Scm_Error(\"FFI: %s: value of type %s required, but got: %S\", ~a, ~a, v_);"
              name-lit (cgen-safe-string (x->string (~ type'name))))
      (format "    *~a = ~a;" ptr-var (%type->unbox-expr type "v_"))
+     "    return SCM_UNDEFINED;"
+     "}")))
+
+;; A variable of aggregate type is read as the native handle referring to
+;; its storage, made once in ffisetup.  Setting is not supported yet.
+(define (emit-aggregate-cvar-subrs cvar)
+  (let* ([handle-var (cvar-handle-varname cvar)]
+         [name-lit (cgen-safe-string (symbol->string (~ cvar'scheme-name)))]
+         [guard (cvar-guard-code #"SCM_FALSEP(~handle-var)" name-lit)])
+    ;; Getter
+    (cgen-body
+     (format "static ScmObj ~a(ScmObj *args SCM_UNUSED, int nargs SCM_UNUSED, void *data SCM_UNUSED)"
+             (cvar-getter-fname cvar))
+     "{"
+     guard
+     #"    return ~handle-var;"
+     "}")
+    ;; Setter
+    (cgen-body
+     (format "static ScmObj ~a(ScmObj *args SCM_UNUSED, int nargs SCM_UNUSED, void *data SCM_UNUSED)"
+             (cvar-setter-fname cvar))
+     "{"
+     guard
+     (format "    Scm_Error(\"FFI: %s: set! to a variable of aggregate type %s \
+                             is not supported yet\", ~a, ~a);"
+             name-lit
+             (cgen-safe-string (x->string (~ cvar'type'name))))
      "    return SCM_UNDEFINED;"
      "}")))
 
@@ -933,8 +979,12 @@
       (format "    if (!SCM_NATIVE_HANDLE_P(fptr))\
              \n        Scm_Error(\"FFI setup: symbol ~a not found in library\");"
               c-name)
-      (format "    ~a = Scm_NativeHandlePtr(SCM_NATIVE_HANDLE(fptr));"
-              (cvar-ptr-varname cvar))
+      (if (c-aggregate-type? (~ cvar'type))
+        (format "    ~a = Scm_MakeNativeHandleSimple(\
+                       Scm_NativeHandlePtr(SCM_NATIVE_HANDLE(fptr)), ~a);"
+                (cvar-handle-varname cvar) (cvar-type-varname cvar))
+        (format "    ~a = Scm_NativeHandlePtr(SCM_NATIVE_HANDLE(fptr));"
+                (cvar-ptr-varname cvar)))
       (define-subr (~ cvar'getter-name) (cvar-getter-fname cvar) 0)
       (define-subr (~ cvar'setter-name) (cvar-setter-fname cvar) 1))
      "\n")))
@@ -965,10 +1015,10 @@
     (filter (cut is-a? <> <foreign-c-enum>) cdef-instances))
   (define cvar-instances
     (filter (cut is-a? <> <foreign-c-variable>) cdef-instances))
-  ;; Variables of pointer types need the type to box the value.  Their
-  ;; types follow those of pointer-return-cfns in ffisetup's argv[1].
-  (define pointer-cvars
-    (filter (^[cvar] (c-pointer-like-type? (~ cvar'type))) cvar-instances))
+  ;; Variables of pointer types need the type to box the value, and those
+  ;; of aggregate types need it to make the handle.  Their types follow
+  ;; those of pointer-return-cfns in ffisetup's argv[1].
+  (define typed-cvars (filter %cvar-needs-type? cvar-instances))
   (define unit
     (make <cgen-unit>
       :name unit-name
@@ -1028,7 +1078,8 @@
     ;; FFI setup function (body section) — called by compile-and-link-ffi-stub.
     ;;   argv[0] = DLObj
     ;;   argv[1] = list of return-type ScmObjs for pointer-returning functions,
-    ;;             followed by the types of pointer-typed variables
+    ;;             followed by the types of pointer-typed and aggregate-typed
+    ;;             variables
     ;;   argv[2] = list of (fixed-arg-types . ret-type) for variadic functions
     ;;   argv[3] = list of callback infos (one per callback)
     ;;   argv[4] = target module (where to Scm_Define each function)
@@ -1044,7 +1095,7 @@
                "    ScmObj fptr SCM_UNUSED;"
                "    ScmModule *target_mod_ = SCM_MODULE(argv[4]);"
                "    ScmObj enums_ = SCM_NIL;")
-    (when (or (pair? pointer-return-cfns) (pair? pointer-cvars))
+    (when (or (pair? pointer-return-cfns) (pair? typed-cvars))
       (cgen-body "    ScmObj types = argv[1];"))
     (when (pair? variadic-cfns)
       (cgen-body "    ScmObj var_infos_ = argv[2];"))
@@ -1058,7 +1109,7 @@
     (dolist [cfn pointer-return-cfns]
       (cgen-body (format "    ~a = SCM_CAR(types); types = SCM_CDR(types);"
                          (ffi-rettype-varname cfn))))
-    (dolist [cvar pointer-cvars]
+    (dolist [cvar typed-cvars]
       (cgen-body (format "    ~a = SCM_CAR(types); types = SCM_CDR(types);"
                          (cvar-type-varname cvar))))
     ;; Locate each variable and bind its accessors.

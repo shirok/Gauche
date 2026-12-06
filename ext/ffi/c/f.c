@@ -370,6 +370,8 @@ const char *f_var_null_str = NULL;
 const char *f_var_maybe_str = NULL;
 struct foo f_var_foo = { 'a', 1, 2, 3, 4.0f, 5.0 };
 struct foo *f_var_pfoo = &f_var_foo;
+int f_var_iarr[4] = { 1, 2, 3, 4 };
+int f_var_uarr[3] = { 10, 20, 30 };
 
 int f_var_int_get(void) { return f_var_int; }
 double f_var_double_get(void) { return f_var_double; }
@@ -387,4 +389,6 @@ void f_var_reset(void)
     f_var_maybe_str = NULL;
     f_var_foo = foo_init;
     f_var_pfoo = &f_var_foo;
+    for (int i = 0; i < 4; i++) f_var_iarr[i] = i + 1;
+    for (int i = 0; i < 3; i++) f_var_uarr[i] = (i + 1) * 10;
 }

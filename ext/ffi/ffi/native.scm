@@ -384,11 +384,16 @@
              of a dynamically loaded object" (~ cvar'scheme-name)))
   (let* ([name (~ cvar'scheme-name)]
          [type (~ cvar'type)]
-         [access-type (if (eq? type <c-string>) <c-string?> type)]
          [entry (dlobj-get-entry-address dlo #"_~(~ cvar'c-name)")]
          [_ (unless entry
               (errorf "FFI: ~a: symbol ~a not found in library ~s"
-                      name (~ cvar'c-name) dlo))]
+                      name (~ cvar'c-name) dlo))])
+    (if (c-aggregate-type? type)
+      (%native-aggregate-cvar-accessors name type entry)
+      (%native-scalar-cvar-accessors name type entry))))
+
+(define (%native-scalar-cvar-accessors name type entry)
+  (let* ([access-type (if (eq? type <c-string>) <c-string?> type)]
          ;; NB: dlobj caches the handle per symbol with the type of the
          ;; first lookup, so we cast it.
          [handle (cast-handle (make-c-pointer-type access-type) entry)])
@@ -400,6 +405,15 @@
          (errorf "FFI: ~a: value of type ~a required, but got: ~s"
                  name (~ type'name) v))
        (set! (native* handle) v)))))
+
+(define (%native-aggregate-cvar-accessors name type entry)
+  (let1 handle ((with-module gauche.native-type %make-type-bounded-handle)
+                type entry)
+    (values
+     (^[] handle)
+     (^[v]
+       (errorf "FFI: ~a: set! to a variable of aggregate type ~a \
+                is not supported yet" name (~ type'name))))))
 
 ;;;
 ;;; Constants
