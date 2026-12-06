@@ -1626,6 +1626,11 @@
   (test* "native-type bounded? array(*)" #f (~ a'bounded?))
   (test* "native-type bounded? array(*) size" 0 (~ a'size)))
 
+;; A bare * is the same as (*)
+(let1 a (make-c-array-type <int8> '*)
+  (test* "native-type bare * dimension" '(#f (*))
+         (list (~ a'bounded?) (~ a'dimensions))))
+
 (let1 a (make-c-array-type <int8> '(* 4))
   (test* "native-type bounded? array(* 4)" #f (~ a'bounded?))
   (test* "native-type bounded? array(* 4) size" 0 (~ a'size)))

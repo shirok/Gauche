@@ -331,17 +331,17 @@
   (set! element-type (%unproxy element-type))
   (assume-type element-type <native-type>)
   (%check-complete-type element-type "array element type")
-  (let loop ([dims dims])
-    (cond [(null? dims)]
-          [(not (pair? dims))
+  (let loop ([ds dims])
+    (cond [(null? ds)]
+          [(not (pair? ds))
            (error "Bad native array dimensions; must be a proper list, but got:"
                   dimensions)]
-          [(and (eq? dims dimensions)
-                (eq? (car dims) '*))
-           (loop (cdr dims))]   ;first dimension can be *
-          [(and (exact-integer? (car dims))
-                (>= (car dims) 0))
-           (loop (cdr dims))]
+          [(and (eq? ds dims)
+                (eq? (car ds) '*))
+           (loop (cdr ds))]   ;first dimension can be *
+          [(and (exact-integer? (car ds))
+                (>= (car ds) 0))
+           (loop (cdr ds))]
           [else
            (error "Bad native array dimensions; must be a list of nonnegative \
                    integers, or '* at the last position, but got:"
