@@ -1458,16 +1458,29 @@
            (-> h flags) flags)
      (return (SCM_OBJ h))))
 
- ;; Public API for the FFI stub subsystem
+ ;; Public API for the FFI stub subsystem.
+ ;; Wraps PTR in a handle of TYPE.  The region of the handle is set
+ ;; when the extent of the memory at PTR is known from TYPE, that is,
+ ;; when TYPE is a bounded aggregate type (struct, union or size-known array).
+ ;; If TYPE is a pointer type, we can't derive the valid region the pointer
+ ;; points to, as it may point to an array.  You need Scm__MakeNativeHandle
+ ;; if you take a pointer into a region with known bounds.
  (define-cfn Scm_MakeNativeHandleSimple (ptr::void* type::ScmObj) ::ScmObj
    (SCM_ASSERT (SCM_NATIVE_TYPE_P type))
-   (return (Scm__MakeNativeHandle ptr
-                                  (SCM_NATIVE_TYPE type)
-                                  (-> (SCM_NATIVE_TYPE type) name)
-                                  NULL NULL
-                                  SCM_UNDEFINED
-                                  SCM_NIL
-                                  0)))
+   (let* ([t::ScmNativeType* (SCM_NATIVE_TYPE type)]
+          [bounded::int (and (or (SCM_C_STRUCT_TYPE_P type)
+                                 (SCM_C_UNION_TYPE_P type)
+                                 (SCM_C_ARRAY_TYPE_P type))
+                             (-> t bounded-p))])
+     (return (Scm__MakeNativeHandle ptr
+                                    t
+                                    (-> t name)
+                                    (?: bounded ptr NULL)
+                                    (?: bounded (+ (cast char* ptr) (-> t size))
+                                        NULL)
+                                    SCM_UNDEFINED
+                                    SCM_NIL
+                                    0))))
  )
 
 ;;

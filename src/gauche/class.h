@@ -479,7 +479,11 @@ SCM_EXTERN void *Scm_NativeHandlePtr(ScmNativeHandle *h);
 
 /* Create a native handle wrapping a C pointer, with the given native type.
    This is intended for generated code by the FFI stub subsystem.
-   No region bounds or ownership information is recorded. */
+   If TYPE is an aggregate type (struct, union or array) of known size,
+   PTR is taken as the address of the object of TYPE, and the handle
+   records the region for bounds checking.
+   Otherwise (e.g. TYPE is a pointer type), no region bounds are recorded.
+   No ownership information is recorded, too. */
 SCM_EXTERN ScmObj Scm_MakeNativeHandleSimple(void *ptr, ScmObj type);
 
 /*
