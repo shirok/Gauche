@@ -10747,6 +10747,16 @@ object or native type signature to @var{type}
 
 An error is signaled if @var{name} is not defined in C.
 
+Note that the defined value must be a compile-time constant.  If it
+refers to a value that can only determined at runtime, e.g.
+a reference to a variable that is initialized at runtime,
+@code{native} subsystem fails to load the form as it tries to
+compute the value by itself.  The @code{stub} and @code{aot}
+subsystem can load it, as it compiles a C expression with @var{name}
+by a C compiler, but it may be set to a wrong value, if it
+refers to a runtime value that is initialized by a library-specific
+initialization routine.
+
 The same effect can be achieved by bindng @var{name} to an explicit
 literal constant with @code{define-constant}.  If you do so, however,
 you have to change the literal value whenever a new revision of C API
@@ -10811,6 +10821,19 @@ We try to guess the appropriate type as much as possible, with
 If it is not what you want, you can give
 a native type object or native type signatire to the optional
 @var{base-type} argument.
+@end deffn
+
+@deffn {FFI definition} define-c-variable name type
+@c MOD gauche.ffi
+This form defines a Scheme identifier macro @var{name}, which
+refers to a C variable of the same name (after translating @code{-}
+to @code{_}).  @var{type} must be a primitive, pointer, array, struct or
+union native type.
+
+If @var{type} is a primitive or pointer type, you can dereference
+and @code{set!} to the variable.  If @var{type} is an array, struct,
+or union type, you can only dereference it (it returns a native
+handle) but you cannot @code{set!} to it.
 @end deffn
 
 @node FFI support procedures,  , With-ffi form, Foreign function interface
