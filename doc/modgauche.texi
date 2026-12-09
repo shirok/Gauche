@@ -10528,45 +10528,106 @@ suidビットとsgidビットを無視します。
 
 @deftp {Module} gauche.ffi
 @mdindex gauche.ffi
+@c EN
 This module provides the means to call compiled functions in other
 languages via C ABI.  It allows user programs to use external libraries
 without writing a custom extension.
+@c JP
+このモジュールは、C ABIを使って、他の言語で書かれコンパイルされた関数を
+呼び出す手段を提供します。これを使えば、専用の拡張モジュールを書かずに
+ユーザプログラムから外部ライブラリを利用できます。
+@c COMMON
 
+@c EN
 Although it is convenient, you need to keep in mind that
-the external libraries does not necessarily aligns Gauche's runtime
-conventions, therefore you cannot rely on Gauche's guardrails.
+the external libraries do not necessarily align with Gauche's runtime
+conventions; therefore you cannot rely on Gauche's guardrails.
 You can easily pass arguments of incorrect types, interpret
-the result incorrectly, or access objects outside of its lifetime.
-Small mistakes can eaisly cause access violation or memory corruption.
+the result incorrectly, or access objects outside of their lifetime,
+which can result program crash or compromise integrity of the runtime.
+It's up to you to make sure you're doing the right thing.
+@c JP
+FFIは便利ですが、外部ライブラリはGaucheの実行時の制約に従うとは
+限らないので、Gaucheの安全装置に頼ることはできません。
+例えば間違った型の値を渡したり、結果を誤った型として解釈したり、
+寿命の尽きたオブジェクトにアクセスしたりといったことが簡単に起こり得ます。
+それはプログラムをクラッシュさせたり、ランタイムの一貫性を壊したり
+するかもしれません。正しく動かすかどうかはあなた次第です。
+@c COMMON
 
+@c EN
 We adopt pluggable subsystems; we have a few different FFI implementations.
 The system chooses one suitable for the situation, or you can specify
-which one ot use.  Here is the list of available subsystems:
+which one to use.  Here is the list of available subsystems:
+@c JP
+FFIの実装は差し替え可能なサブシステムになっていて、いくつかの異なる実装が
+用意されています。システムが状況に応じて適切なものを選びますが、
+どれを使うかを明示的に指定することもできます。
+現在使えるサブシステムは次のとおりです。
+@c COMMON
 
 @table @code
 @item :native
+@c EN
 A machine-code trampoline stub is constructed at the runtime.
-The overhad is small, but this is architecture-dependent and only available
-on limited architecture (currently, x86_64 on Unix-family and MinGW.
-a plan to support Aarch64 in near future).  This is selected by default
-when you're running on the supported platform.
+The overhead is small, but this is architecture-dependent and only available
+on limited architectures (currently, x86_64 on Unix-family and MinGW;
+we plan to support Aarch64 in the near future).  This is selected by default
+when you're running on a supported platform.
+@c JP
+実行時に機械語のトランポリンスタブを組み立てます。
+オーバーヘッドは小さいですが、アーキテクチャ依存なので、
+使えるアーキテクチャは限られています
+(現在のところ、Unix系およびMinGWのx86_64に対応しています。
+近いうちにAarch64にも対応する予定です)。
+対応しているプラットフォーム上では、これがデフォルトで選ばれます。
+@c COMMON
 
 @item :stub
-A stub C code is generated, compiled and dyamically linked when
-@code{with-ffi} form is evaluated.  It incurs one-time overhead when
+@c EN
+A stub C code is generated, compiled and dynamically linked when
+the @code{with-ffi} form is evaluated.  It incurs one-time overhead when
 the compilation takes place; but once linked, calling the FFI functions
-are just as fast as calling C funcitons via extension modules.
+is just as fast as calling C functions via extension modules.
 This is available on all platforms, and used as the fallback by default.
+@c JP
+@code{with-ffi}フォームが評価された時点で、Cのスタブコードを生成して
+コンパイルし、動的リンクします。コンパイル時に一度だけオーバーヘッドがかかりますが、
+一度リンクされてしまえば、FFI関数の呼び出しは拡張モジュール経由でC関数を
+呼ぶのと変わらない速さです。
+全てのプラットフォームで使えるので、デフォルトのフォールバックとして使われます。
+@c COMMON
 
 @item :aot
-A variation of @code{:stub} subsystem, used when the file including
-@code{with-ffi} forms are precompiled.  The stub code generation is
-done at the same time of precompilation, so loading the compiled module
-does not incur extra overhead.   This is selected when
+@c EN
+A variation of the @code{:stub} subsystem, used when the file including
+@code{with-ffi} forms is precompiled.  The stub code generation is
+done at the time of precompilation, so loading the compiled module
+does not incur extra overhead.  This is selected when
 you precompile the file, regardless of the underlying architecture.
+@c JP
+@code{:stub}サブシステムの変種で、@code{with-ffi}フォームを含むファイルを
+プリコンパイルする際に使われます。スタブコードの生成はプリコンパイル時に
+済ませてしまうので、コンパイル済みのモジュールをロードする時に余分な
+オーバーヘッドはかかりません。ファイルをプリコンパイルする場合は、
+アーキテクチャにかかわらずこれが選ばれます。
+@c COMMON
 @end table
 
+@c EN
+The FFI module heavily relies on Gauche's @emph{native types} to
+bridge the C world and the Scheme world.  You want to be familiar with
+@code{gauche.native-type} (@pxref{Native type utilities}).
+
 The code that uses FFI looks like the following:
+@c JP
+FFIモジュールは、Cの世界とSchemeの世界の橋渡しを、Gaucheの
+@emph{ネイティブタイプ}に大きく頼っています。
+@code{gauche.native-type}(@ref{Native type utilities}参照)にも
+慣れておくと良いでしょう。
+
+FFIを使うコードはおおよそ次のような形になります。
+@c COMMON
 
 @example
 (use gauche.ffi)
@@ -10582,10 +10643,19 @@ The code that uses FFI looks like the following:
 (foo 4 "bar")
 @end example
 
-Foreign functions are defined within the form `with-ffi`.
-Inside the form, you can define C functions and C callbacks.
-The defined C functions are visible from the rest of the code,
-and you can call it as a Scheme function.
+@c EN
+Foreign functions are defined within the @code{with-ffi} form.
+Inside the form, you can define C functions, C callbacks,
+C variables, C enums and C constants.
+The defined C entities are visible from the rest of the code,
+and you can call them as Scheme procedures.
+@c JP
+外部関数は@code{with-ffi}フォームの中で定義します。
+フォーム内ではC関数、Cコールバック、C変数、C enum、
+C定数を定義できます。
+定義したC関数はフォームの外のコードからも見え、
+Schemeの手続きと同じように呼び出せます。
+@c COMMON
 @end deftp
 
 @menu
