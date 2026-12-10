@@ -10669,124 +10669,245 @@ Schemeの手続きと同じように呼び出せます。
 
 @defmac with-ffi dso options form @dots{}
 @c MOD gauche.ffi
-The @var{dso} form must be an expression that yields a dynamically
-loaded object (@code{dlopen}, @pxref{FFI support procedures}),
-@var{options} is a keyword-value form to tune the behavior
-of @code{with-ffi}, and @var{form} is a toplevel form
-to define foreign interface (see below) which accesses the external
-function provided by @var{dso}.
+@c EN
+The @var{dso} argument must be an expression that yields a dynamically
+loaded object (see @code{dlopen} in @ref{FFI support procedures}),
+@var{options} is a keyword-value list to tune the behavior
+of @code{with-ffi}, and each @var{form} is a toplevel form
+that defines a foreign interface (see below) to access the external
+functions provided by @var{dso}.
+@c JP
+@var{dso}引数は、動的ロードされたオブジェクトを返す式でなければなりません
+(@ref{FFI support procedures}の@code{dlopen}参照)。
+@var{options}は@code{with-ffi}の動作を微調整するキーワード-値リストです。
+各@var{form}は、@var{dso}が提供する外部関数にアクセスするための
+外部インタフェースを定義するトップレベルフォーム(下記参照)です。
+@c COMMON
 
+@c EN
 @var{dso} can be @code{#f} if @var{form} @dots{} only refer to
-the values solely derived from the header files (you need to
-specify @code{:c-headers} option in that case).
+values derived solely from the header files (you need to
+specify the @code{:c-headers} option in @var{options} that case).
+@c JP
+@var{form} @dots{}がヘッダファイルのみから得られる値しか参照しない場合は、
+@var{dso}に@code{#f}を渡すこともできます
+(その場合は@var{options}に@code{:c-headers}オプションを指定する必要があります)。
+@c COMMON
 
-You can mix ordinary toplevel definitions like @code{define} in
-@var{forms}.  However, @code{with-ffi} may reorder @var{forms}
-depending on its kind, so evaluation of definitions shouldn't depend
-on the prior foreign definitions and vice versa (e.g. the value of
-a foreign C variable is not available at the time you evaluate
-@code{define}.  It is ok to refer to the value of C variable
-inside defined procedure as long as it is evaluated after the
-module is fully loaded.)
+@c EN
+You can mix ordinary toplevel definitions such as @code{define} in
+@var{form} @dots{}.  However, @code{with-ffi} may reorder the forms
+depending on their kinds, so the evaluation of ordinary definitions
+shouldn't depend on preceding foreign definitions, and vice versa.
+(E.g. the value of a foreign C variable is not available at the time
+a @code{define} form is evaluated.  It is OK to refer to the value of
+a C variable inside a defined procedure, as long as the procedure
+is called after the module is fully loaded.)
+@c JP
+@var{form} @dots{}の中に、@code{define}のような通常のトップレベル定義を
+混ぜることもできます。ただし、@code{with-ffi}はフォームをその種類に応じて
+並べ替えることがあるので、通常の定義の評価がそれより前にある外部定義に
+依存しないようにしてください。逆も同様です。
+(例えば、@code{define}フォームが評価される時点では、外部C変数の値は
+まだ得られません。定義された手続きの中からC変数の値を参照するのは、
+その手続きがモジュールが完全にロードされた後に呼ばれる限りは問題ありません。)
+@c COMMON
 
+@c EN
 This form does not create a scope; the toplevel definitions
 of @var{form} @dots{} are spliced into the surrounding scope.
-Some subsystem may need to insert the binding into the module's
-toplevel scope, so we recommend users to place @code{with-ffi} form
-at the toplevel scope as well, to avoid the confusion.
+Some subsystems may need to insert bindings into the module's
+toplevel scope, so we recommend placing the @code{with-ffi} form
+at the toplevel as well, to avoid confusion.
+@c JP
+このフォームはスコープを作りません。@var{form} @dots{}のトップレベル定義は
+周囲のスコープに挿入されます。サブシステムによってはモジュールの
+トップレベルスコープに束縛を挿入する必要があるため、混乱を避けるために
+@code{with-ffi}フォーム自体もトップレベルに置くことを推奨します。
+@c COMMON
 
 @table @asis
 @item @code{:subsystem} @var{name}
-Specify the subsystem to use.  Available names are one of
-@code{:native}, @code{:stub}, or @code{:aot}.
+@c EN
+Specifies the subsystem to use.  The available names are
+@code{:native}, @code{:stub}, and @code{:aot}.
 @xref{Foreign function interface}, for the description of
 each subsystem.
+@c JP
+使用するサブシステムを指定します。指定できる名前は
+@code{:native}、@code{:stub}、@code{:aot}のいずれかです。
+各サブシステムの説明は@ref{Foreign function interface}を参照してください。
+@c COMMON
 
+@c EN
 Without this option, the most appropriate subsystem is
-automatically selected.  You need this only in special
+selected automatically.  You need this only in special
 circumstances, such as working around issues
-in subsystems.
+in a subsystem.
+@c JP
+このオプションを省略すると、最も適切なサブシステムが自動的に選ばれます。
+このオプションが必要になるのは、サブシステムの問題を回避する場合などの
+特別な状況に限られます。
+@c COMMON
 
 @item @code{:c-headers} (@var{header-name} @dots{})
-Specify a list of headers of the library.
+@c EN
+Specifies a list of header files of the library.
 If you only use C functions and C callbacks with standard
-types, you don't<
-need this.  On the other hand, if you use C constants
+types, you don't need this.  On the other hand, if you use C constants
 (@code{#define}d macro constants) or C enums,
 you need to specify this, as their information cannot
 be extracted from the DSO.
+@c JP
+ライブラリのヘッダファイルのリストを指定します。
+標準的な型のみを使うC関数とCコールバックだけを使う場合は不要です。
+一方、C定数(@code{#define}で定義されたマクロ定数)やC enumを使う場合は、
+それらの情報をDSOから得ることができないので、これを指定する必要があります。
+@c COMMON
 
-You may also need headers if you use c opaque pointers
+@c EN
+You may also need headers if you use C opaque pointers
 (@pxref{Derived and aggregate native types}), as the opaque type
-name needs to be visible from the C compiler when the @code{:stub}
-or @code{:aot} subsystem is used.  In case if you don't have a header,
-however, you can workaround with setting @code{c-name} to @code{"void"};
-see @code{make-c-opaque-pointer-type} for the details.
+name needs to be visible to the C compiler when the @code{:stub}
+or @code{:aot} subsystem is used.  (If you don't have a header,
+however, you can work around it by setting @code{c-name} to @code{"void"};
+see @code{make-c-opaque-pointer-type} for the details.)
+@c JP
+Cの不透明ポインタ(@ref{Derived and aggregate native types}参照)を使う場合も
+ヘッダが必要になることがあります。@code{:stub}や@code{:aot}サブシステムを
+使う場合、不透明型の名前がCコンパイラから見えている必要があるからです。
+(ただし、ヘッダが無い場合でも、@code{c-name}に@code{"void"}を指定することで
+回避できます。詳しくは@code{make-c-opaque-pointer-type}を参照してください。0
+@c COMMON
 @end table
 @end defmac
 
+@c EN
 Inside @code{with-ffi} forms, you can use the following FFI
-definition forms.  They are parsed by @code{with-ffi} macro
+definition forms.  They are parsed by the @code{with-ffi} macro
 expander, so they must appear at the immediate level of
-@code{with-ffi} forms, and they cannot be generated by
-another macros within @code{with-ffi} (You can generate the entire
-@code{with-ffi} form by a macro).
+a @code{with-ffi} form, and they cannot be generated by
+other macros within @code{with-ffi}.  (You can, however, generate the entire
+@code{with-ffi} form by a macro.)
+@c JP
+@code{with-ffi}フォームの中では、以下のFFI定義フォームを使うことができます。
+これらは@code{with-ffi}マクロの展開器によって解析されるので、
+@code{with-ffi}フォームの直下に置かなければならず、
+@code{with-ffi}内で別のマクロによって生成することはできません。
+(ただし、@code{with-ffi}フォーム全体をマクロで生成することはできます。)
+@c COMMON
 
 @deffn {FFI definition} define-c-function name arg-types return-type
 @c MOD gauche.ffi
-Bind @code{name} to a Scheme procedure that calls C function
-with the name derived by @code{cgen-safe-name-friendly} from
-@code{name}.  Basically,
-hyphens in @code{name} becomes underbar in C name, e.g.
-you can call C function @code{gtk_init} with Scheme name
-@code{gtk-init}.   @xref{Generating C source files}, for
+@c EN
+Binds @var{name} to a Scheme procedure that calls the C function
+whose name is derived from @var{name} by @code{cgen-safe-name-friendly}.
+Basically, hyphens in @var{name} become underscores in the C name; e.g.
+you can call the C function @code{gtk_init} with the Scheme name
+@code{gtk-init}.  @xref{Generating C source files}, for
 more detailed transliteration rules.
+@c JP
+@var{name}を、Cの関数を呼び出すScheme手続きに束縛します。
+Cの関数名は@var{name}から@code{cgen-safe-name-friendly}によって導出されます。
+基本的には@var{name}中のハイフンがC名ではアンダースコアになると考えれば
+良いでしょう。
+例えば、Cの関数@code{gtk_init}はSchemeの名前@code{gtk-init}で呼び出せます。
+より詳しい変換規則については@ref{Generating C source files}を参照してください。
+@c COMMON
 
+@c EN
 As a special case, if @var{name} begins with @code{%},
-the character is removed to derive the C name.  It is useful
-when you want to expose the Scheme function which is a wrapper
-of C function for convenience.  That is, you can define FFI to
+that character is removed to derive the C name.  This is useful
+when you want to expose a Scheme procedure that wraps
+the C function for convenience.  That is, you can define an FFI binding to
 a C function @code{foo} with @code{(define-c-function %foo ...)},
-then define a wrapper Scheme function @code{foo}, which wraps
-@code{%fpp}, as an external API.
+then define a Scheme procedure @code{foo}, which wraps
+@code{%foo}, as an external API.
+@c JP
+特別な場合として、@var{name}が@code{%}で始まる場合は、その文字を取り除いたものから
+Cでの名前が導出されます。これは、利便性のためにCの関数をラップしたSchemeの手続きを
+公開したい場合に便利です。つまり、@code{(define-c-function %foo ...)}で
+Cの関数@code{foo}へのFFIを定義し、それをラップするSchemeの手続き@code{foo}を
+外部APIとして定義するわけです。
+@c COMMON
 
-@var{arg-types} is a list of native type signatures to
-specify types of the arguments, and @var{return-type} is a
+@c EN
+@var{arg-types} is a list of native type signatures
+specifying the types of the arguments, and @var{return-type} is a
 native type signature.
-@xref{Native type signature}), for the details of native
-type signatue.  The last element of @var{arg-types} can be
-a symbol @code{...}, to indicate the C function takes varargs.
+@xref{Native type signature}, for the details of native
+type signatures.  The last element of @var{arg-types} can be
+the symbol @code{...}, to indicate that the C function takes variable
+arguments.
 Both @var{arg-types} and @var{return-type} are evaluated,
-which allows you to mix expressoins that yields a native
-type in them.
+which allows you to mix in expressions that yield native
+types.
+@c JP
+@var{arg-types}は引数の型を指定するネイティブタイプシグネチャのリストで、
+@var{return-type}はネイティブタイプシグネチャです。
+ネイティブタイプシグネチャの詳細については@ref{Native type signature}を
+参照してください。
+また、@var{arg-types}の最後の要素にシンボル@code{...}を置くことで、
+そのCの関数が可変長引数を取ることを示せます。
+@var{arg-types}と@var{return-type}はどちらも評価されるので、
+ネイティブタイプを返す式をその中に混ぜることができます。
+@c COMMON
 
+@c EN
 For example, a C function @code{foo} that takes an @code{int}
-and a pointer to @code{int}, and returns @code{double}, can be
-described as follows.  Note the quotes for @var{arg-types}
-and @var{return-type}, as they are evaluated:
+and a pointer to @code{int}, and returns a @code{double}, can be
+described as follows.  Note the quotes on @var{arg-types}
+and @var{return-type}, since they are evaluated:
+@c JP
+例えば、@code{int}と@code{int}へのポインタを取り@code{double}を返す
+Cの関数@code{foo}は次のように記述できます。@var{arg-types}と
+@var{return-type}は評価されるので、クオートが必要なことに注意してください。
+@c COMMON
 
 @example
 (define-c-function foo '(int int*) 'double)
 @end example
 
+@c EN
 Or, you can use native type objects.
+@c JP
+ネイティブタイプオブジェクトを直接使うこともできます。
+@c COMMON
 
 @example
 (define-c-function foo `(,<int> ,(make-c-pointer-type <int>)) <double>)
 
+@c EN
 ;; You can mix native types and literal native type signatures as well:
+@c JP
+;; ネイティブタイプとシグネチャを混ぜてもよい:
+@c COMMON
 (define-c-function foo `(,<int> int*) <double>)
 @end example
 
-It is useful when you defines custom types and use them for
-arguments/return types.
+@c EN
+This is useful when you define custom types with @code{define-type}
+and use them for argument or return types.
+@c JP
+これは、@code{define-type}で定義した独自の型を
+引数や戻り値の型に使う場合に便利です。
+@c COMMON
 
+@c EN
 A C string is passed as @code{c-string} (@code{<c-string>}).  It doesn't
 allow @code{NULL}; if the foreign function returns @code{NULL} for
 @code{c-string}, an error is signaled.  If @code{NULL} is a valid value,
 use @code{c-string?} (@code{<c-string?>}) instead, which maps @code{NULL}
 to @code{#f} and vice versa.  The type @code{(<?> <c-string>)} can also
-be used as a synonym of @code{<c-string?>}.
+be used as a synonym for @code{<c-string?>}.
+@c JP
+Cの文字列は@code{c-string} (@code{<c-string>})として渡されます。
+これは@code{NULL}を許しません。外部関数が@code{c-string}として@code{NULL}を
+返した場合はエラーが通知されます。@code{NULL}が有効な値である場合は、
+代わりに@code{c-string?} (@code{<c-string?>})を使ってください。
+これは@code{NULL}を@code{#f}に、また@code{#f}を@code{NULL}に対応させます。
+型@code{(<?> <c-string>)}も@code{<c-string?>}の同義語として使えます。
+@c COMMON
 
 @example
 (define-c-function getenv '(c-string) 'c-string?)
@@ -10796,63 +10917,122 @@ be used as a synonym of @code{<c-string?>}.
 @end example
 @end deffn
 
-
-@deffn {FFI defintion} define-c-callback name ((var type) @dots{}) return-type body @dots{}
-@c MOD gauche.ffi
-@end deffn
-
 @deftp {FFI definition} define-c-constant name :optional type
 @c MOD gauche.ffi
-This form defines a Scheme constant @var{name}, bound to a
-@code{#define}-d constant of the same name in the C library.
+@c EN
+This form defines a Scheme constant @var{name}, bound to the value of
+the @code{#define}-d constant of the same name in the C library
+(except that @var{name} is transformed with the same rules
+as @code{define-c-function}, e.g. @code{-} to @code{_}).
 In order to use this form,
-you have to provide the library's header file to @code{:c-headers}
-option in @code{with-ffi} form, because @code{#define}-d constants
+you have to provide the library's header file with the @code{:c-headers}
+option of the @code{with-ffi} form, because @code{#define}-d constants
 cannot be extracted from the compiled binary.
+@c JP
+このフォームは、Cライブラリ中で@code{#define}されている同名の定数の値に
+束縛されたSchemeの定数@var{name}を定義します
+(但し@var{name}は@code{define-c-function}と同じ変換を受けます。
+@code{-}を@code{_}にするなど)。
+@code{#define}された定数はコンパイル済みのバイナリから取り出すことが
+できないので、このフォームを使うには、@code{with-ffi}フォームの
+@code{:c-headers}オプションにライブラリのヘッダファイルを指定する必要があります。
+@c COMMON
 
-By default, the constant is assumed of type @code{<fixnum>}.  If the
-defined constant is of other types, you need to provide a native type
-object or native type signature to @var{type}
+@c EN
+By default, the constant is assumed to be of type @code{<fixnum>}.  If the
+defined constant is of another type, you need to provide a native type
+object or a native type signature as @var{type}
 (@pxref{Native type signature}).
+@c JP
+デフォルトでは、定数の型は@code{<fixnum>}であると仮定されます。
+定義された定数がそれ以外の型である場合は、@var{type}にネイティブタイプ
+オブジェクトかネイティブタイプシグネチャを与える必要があります
+(@ref{Native type signature}参照)。
+@c COMMON
 
+@c EN
 An error is signaled if @var{name} is not defined in C.
+@c JP
+@var{name}がCで定義されていない場合はエラーが通知されます。
+@c COMMON
 
+@c EN
 Note that the defined value must be a compile-time constant.  If it
-refers to a value that can only determined at runtime, e.g.
+refers to a value that can only be determined at runtime, e.g.
 a reference to a variable that is initialized at runtime,
-@code{native} subsystem fails to load the form as it tries to
-compute the value by itself.  The @code{stub} and @code{aot}
-subsystem can load it, as it compiles a C expression with @var{name}
-by a C compiler, but it may be set to a wrong value, if it
+the @code{:native} subsystem fails to load the form, since it tries to
+compute the value by itself.  The @code{:stub} and @code{:aot}
+subsystems can load it, since they compile a C expression with @var{name}
+using a C compiler, but the constant may be set to a wrong value if it
 refers to a runtime value that is initialized by a library-specific
 initialization routine.
+@c JP
+定義される値はコンパイル時定数でなければならないことに注意してください。
+実行時にしか決まらない値、例えば実行時に初期化される変数への参照などを
+含んでいる場合、@code{:native}サブシステムは値を自分で計算しようとするので、
+そのフォームのロードに失敗します。@code{:stub}と@code{:aot}サブシステムは
+@var{name}を含むCの式をCコンパイラでコンパイルするのでロードはできますが、
+ライブラリ固有の初期化ルーチンで初期化される実行時の値を参照している場合は、
+定数が誤った値に設定される可能性があります。
+@c COMMON
 
-The same effect can be achieved by bindng @var{name} to an explicit
+@c EN
+The same effect can be achieved by binding @var{name} to an explicit
 literal constant with @code{define-constant}.  If you do so, however,
-you have to change the literal value whenever a new revision of C API
-changes the value.  Also, it would be cumbersome if different platforms
+you have to change the literal value whenever a new revision of the C API
+changes the value.  It would also be cumbersome if different platforms
 use different values.
+@c JP
+@code{define-constant}を使って@var{name}を明示的なリテラル定数に束縛しても
+同じ効果が得られます。ただしその場合、C APIの新しい版で値が変わるたびに
+リテラル値を変更しなければなりません。また、プラットフォームによって
+値が異なる場合も面倒です。
+@c COMMON
 @end deftp
 
 @deffn {FFI definition} define-c-enum name (enumerator @dots{}) :optional base-type
 @deffnx {FFI definition} define-c-enum (name tag) (enumerator @dots{}) :optional base-type
 @c MOD gauche.ffi
+@c EN
 This form defines Scheme constants for C enum values, and also binds
-@code{name} to a C-enum native type.
+@var{name} to a C enum native type.
+@c JP
+このフォームは、Cのenumの値に対応するSchemeの定数を定義し、
+さらに@var{name}をC enumのネイティブタイプに束縛します。
+@c COMMON
 
+@c EN
 With the first form, @var{name} is also used as the enum tag name,
 modulo transliterations similar to @code{define-c-function} (e.g.
-@code{-} to @code{_}, etc.)  To specify a different tag name,
-you can use the second form.  If you want to specify no tags
-(i.e. anonymous enum), you can give @code{#f} to @code{tag}.
+@code{-} to @code{_}).  To specify a different tag name,
+you can use the second form.  If you want to specify no tag
+(i.e. an anonymous enum), you can give @code{#f} as @var{tag}.
+@c JP
+最初の形式では、@var{name}がenumのタグ名としても使われます。その際、
+@code{define-c-function}と同様の名前の変換(@code{-}を@code{_}にするなど)が
+行われます。別のタグ名を指定したい場合は2番目の形式を使います。
+タグを指定しない場合(つまり無名のenumの場合)は、@var{tag}に@code{#f}を
+与えます。
+@c COMMON
 
-Each @var{enumerator} is a symbol, corresponding to the C's
+@c EN
+Each @var{enumerator} is a symbol corresponding to one of the C
 enumerators.  The value of each @var{enumerator} is taken from the C
-definition, so its order doesn't matter, and it is allowed to
-list only a subset of enumerators.  However, an error is signaled
-if the name in @var{enumderator} isn't defined in C.
+definition, so their order doesn't matter, and you may
+list only a subset of the enumerators.  However, an error is signaled
+if an @var{enumerator} isn't defined in C.
+@c JP
+各@var{enumerator}は、Cの列挙子に対応するシンボルです。
+各@var{enumerator}の値はCの定義から取られるので、並び順は問題になりませんし、
+列挙子の一部だけを列挙しても構いません。ただし、@var{enumerator}がCで
+定義されていない場合はエラーが通知されます。
+@c COMMON
 
+@c EN
 The following example reflects one of Gauche's enums into Scheme:
+@c JP
+次の例は、GaucheのenumのひとつをSchemeに取り込みます。
+@c COMMON
 
 @example
 (with-ffi #f (:c-headers ("gauche.h"))
@@ -10862,15 +11042,28 @@ The following example reflects one of Gauche's enums into Scheme:
      SCM_CMP_EQUAL))
 @end example
 
-It binds Scheme constants @code{SCM_CMP_EQ}, @code{SCM_CMP_EQV},
-and @code{SCM_CMP_EQUAL} to the appropriate values defined in
+@c EN
+It binds the Scheme constants @code{SCM_CMP_EQ}, @code{SCM_CMP_EQV},
+and @code{SCM_CMP_EQUAL} to the corresponding values defined in
 @file{gauche.h}, and also binds @code{cmp-mode} to a native
-c-enum type, which can be used to convert symbols and values
-(@code{c-enum-symbol} and @code{c-enum-value},
+c-enum type, which can be used to convert between symbols and values
+(@code{c-enum-symbol} and @code{c-enum-value};
 @pxref{Derived and aggregate native types}).
+@c JP
+これはSchemeの定数@code{SCM_CMP_EQ}、@code{SCM_CMP_EQV}、
+@code{SCM_CMP_EQUAL}を@file{gauche.h}で定義されている対応する値に束縛し、
+さらに@code{cmp-mode}をネイティブなc-enum型に束縛します。この型を使って
+シンボルと値の相互変換ができます
+(@code{c-enum-symbol}と@code{c-enum-value}、
+@ref{Derived and aggregate native types}参照)。
+@c COMMON
 
-The same effect can be achieved by manually defining c-enum type
-and constants:
+@c EN
+The same effect can be achieved by manually defining the c-enum type
+and the constants:
+@c JP
+c-enum型と定数を手で定義しても同じ効果が得られます。
+@c COMMON
 
 @example
 (define-type cmp-mode
@@ -10880,30 +11073,61 @@ and constants:
 (define-constant SCM_CMP_EQUAL 2)
 @end example
 
+@c EN
 If you do so, however, you need to keep the values in sync
 with the C API manually.
+@c JP
+ただしその場合は、値をC APIと手作業で一致させておく必要があります。
+@c COMMON
 
-It is up to the C compiler to choose which integer type to be used
-to store the enum value.  It matters when you define a C struct type with
+@c EN
+It is up to the C compiler to choose which integer type is used
+to store an enum value.  This matters when you define a C struct type with
 a field of the enum type, because it affects the layout of the struct.
-We try to guess the appropriate type as much as possible, with
-@code{<uint32>} as the fallback value.
+We try to guess the appropriate type as best we can, with
+@code{<uint32>} as the fallback.
 If it is not what you want, you can give
-a native type object or native type signatire to the optional
+a native type object or a native type signature as the optional
 @var{base-type} argument.
+@c JP
+enumの値を格納するのにどの整数型を使うかはCコンパイラ次第です。
+これは、enum型のフィールドを持つCの構造体型を定義する場合に問題になります。
+構造体のレイアウトに影響するからです。
+できる限り適切な型を推測するようにしていますが、推測できない場合は
+@code{<uint32>}が使われます。
+それが望むものでない場合は、省略可能な@var{base-type}引数に
+ネイティブタイプオブジェクトかネイティブタイプシグネチャを与えることができます。
+@c COMMON
 @end deffn
 
 @deffn {FFI definition} define-c-variable name type
 @c MOD gauche.ffi
+@c EN
 This form defines a Scheme identifier macro @var{name}, which
-refers to a C variable of the same name (after translating @code{-}
-to @code{_}).  @var{type} must be a primitive, pointer, array, struct or
+refers to the C variable of the same name (after translating @code{-}
+to @code{_}).  @var{type} must be a primitive, pointer, array, struct, or
 union native type.
+@c JP
+このフォームは、同名のCの変数(@code{-}を@code{_}に変換した名前)を参照する
+Schemeの識別子マクロ@var{name}を定義します。@var{type}はプリミティブ、
+ポインタ、配列、構造体、共用体のいずれかのネイティブタイプでなければなりません。
+@c COMMON
 
-If @var{type} is a primitive or pointer type, you can dereference
-and @code{set!} to the variable.  If @var{type} is an array, struct,
-or union type, you can only dereference it (it returns a native
-handle) but you cannot @code{set!} to it.
+@c EN
+If @var{type} is a primitive or pointer type, you can both dereference
+the variable and @code{set!} it.  If @var{type} is an array, struct,
+or union type, you can only dereference it (which yields a native
+handle); you cannot @code{set!} it.
+@c JP
+@var{type}がプリミティブ型かポインタ型の場合は、変数の参照も
+@code{set!}による変更もできます。@var{type}が配列、構造体、共用体型の場合は、
+参照のみが可能で(参照するとネイティブハンドルが返されます)、
+@code{set!}することはできません。
+@c COMMON
+@end deffn
+
+@deffn {FFI defintion} define-c-callback name ((var type) @dots{}) return-type body @dots{}
+@c MOD gauche.ffi
 @end deffn
 
 @node FFI support procedures,  , With-ffi form, Foreign function interface
