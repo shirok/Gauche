@@ -317,7 +317,7 @@
                     #t))
          )]))
 
-  ;; define-c-callback (currently only supported in :stub)
+  ;; define-c-callback
   (define-syntax do-test-cb
     (syntax-rules ::: ()
       [(_ opts)
@@ -436,6 +436,25 @@
          (test* #"cb ~'opts exception propagation" 'caught
                 (guard (e [else 'caught])
                   (Fcb2-i cb-bad 1 2)))
+
+         ;; From the reference manual
+         (eval
+          '(with-ffi (dlopen "libc" :versions '(6)) ()
+             (define-c-function qsort `(void* size_t size_t
+                                              (.function (void* void*) int))
+               'void)
+             (define-c-callback cmp ((pa <void*>) (pb <void*>)) <int>
+               (let* ([a (native* (cast-handle 'int32_t* pa))]
+                      [b (native* (cast-handle 'int32_t* pb))])
+                 (compare a b)))
+             )
+          (current-module))
+         (let ([vec (s32vector 3 9 -1 6 -5 7 0)])
+           (qsort (make-native-handle '(.array int32_t (*)) vec)
+                  (uvector-length vec)
+                  (~ <int32>'size)
+                  cmp)
+           (test* "qsort" #s32(-5 -1 0 3 6 7 9) vec))
          )]))
 
   (define cb-noop-counter 0)

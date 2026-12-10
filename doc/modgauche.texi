@@ -11116,18 +11116,97 @@ Schemeの識別子マクロ@var{name}を定義します。@var{type}はプリミ
 @c EN
 If @var{type} is a primitive or pointer type, you can both dereference
 the variable and @code{set!} it.  If @var{type} is an array, struct,
-or union type, you can only dereference it (which yields a native
-handle); you cannot @code{set!} it.
+or union type, you can dereference it (which yields a native
+handle), but you cannot @code{set!} to the variable.  You can still
+@code{set!} to the field/element of the aggregate.
 @c JP
 @var{type}がプリミティブ型かポインタ型の場合は、変数の参照も
 @code{set!}による変更もできます。@var{type}が配列、構造体、共用体型の場合は、
 参照のみが可能で(参照するとネイティブハンドルが返されます)、
-@code{set!}することはできません。
+変数自体に@code{set!}することはできません。構造型の個別のフィールドや配列の個別の
+要素に@code{set!}することはできます。
 @c COMMON
 @end deffn
 
-@deffn {FFI defintion} define-c-callback name ((var type) @dots{}) return-type body @dots{}
+@deffn {FFI definition} define-c-callback name ((arg type) @dots{}) return-type body @dots{}
 @c MOD gauche.ffi
+@c EN
+Creates a C function and binds its native handle to a Scheme variable
+@var{name}.
+The C function takes the specified arguments @var{arg} @dots{}, executes
+Scheme expressions in @var{body} @dots{}, and returns the result
+of the type @var{return-type}.
+
+The handle can be passed to other foreign functions that
+expect a C function pointer.
+@c JP
+Cの関数を作成し、そのネイティブハンドルをScheme変数@var{name}に束縛します。
+作成されたCの関数は指定の引数@var{arg} @dots{}を取り、
+@var{body} @dots{}のScheme式を実行して、
+その結果を@var{return-type}型の値として返します。
+
+得られたハンドルは、Cの関数ポインタを受け取る他の外部関数に渡すことができます。
+@c COMMON
+
+@c EN
+In the argument list, each @var{arg} is an identifier and
+@var{type} is an expression that evaluates to
+a native type object or a native type signature.
+@var{return-type} is also an expression that evaluates to a native type
+object or a native type signature.
+(Note that each @var{type} is evaluated, while @var{arg} is not.)
+@c JP
+引数リスト中の各@var{arg}は識別子で、@var{type}はネイティブタイプオブジェクトか
+ネイティブタイプシグネチャに評価される式です。
+@var{return-type}も、ネイティブタイプオブジェクトかネイティブタイプシグネチャに
+評価される式です。
+(各@var{type}は評価されますが、@var{arg}は評価されないことに注意してください。)
+@c COMMON
+
+@c EN
+The following example calls @code{qsort} from libc,
+passing @code{cmp} as the callback function pointer.
+@c JP
+次の例はlibcの@code{qsort}を呼び出し、
+コールバック関数ポインタとして@code{cmp}を渡します。
+@c COMMON
+
+@example
+(use gauche.native-type)
+(use gauche.ffi)
+(use gauche.uvector)
+
+(with-ffi (dlopen "libc" :versions '(6)) ()
+  (define-c-function qsort `(void* size_t size_t
+                             (.function (void* void*) int)) 'void)
+  (define-c-callback cmp ((pa <void*>) (pb <void*>)) <int>
+    (let* ([a (native* (cast-handle 'int32_t* pa))]
+           [b (native* (cast-handle 'int32_t* pb))])
+      (compare a b)))
+  )
+
+(define vec (s32vector 3 9 -1 6 -5 7 0))
+(qsort (make-native-handle '(.array int32_t (*)) vec)
+       (uvector-length vec)
+       (~ <int32>'size)
+       cmp)
+
+vec @result{} #s32(-5 -1 0 3 6 7 9)
+
+@end example
+
+@c EN
+(The @code{:versions '(6)} option is needed on Linux, where
+@code{libc.so} is actually a linker script and the real DSO is
+@code{libc.so.6}.  Eventually we'll understand linker scripts
+and find the real DSO without the option.)
+@c JP
+(Linuxでは@code{:versions '(6)}オプションが必要です。Linuxの
+@code{libc.so}は実際にはリンカスクリプトで、本物のDSOは@code{libc.so.6}だからです。
+いずれはリンカスクリプトを解釈して、このオプション無しでも
+本物のDSOを見つけられるようにする予定です。)
+@c COMMON
+
 @end deffn
 
 @node FFI support procedures,  , With-ffi form, Foreign function interface
