@@ -76,14 +76,17 @@
   (let ([realsize (typecase size-or-type
                     [<fixnum> size-or-type]
                     [<native-type> (~ size-or-type'size)])]
-        [ptype (cond
-                [(c-aggregate-type? size-or-type) size-or-type]
-                [(is-a? size-or-type <native-type>)
-                 (make-c-pointer-type size-or-type)]
-                [else (make-c-pointer-type <void>)])])
+        [ptype (make-c-pointer-type
+                (if (is-a? size-or-type <native-type>)
+                  size-or-type
+                  <void>))])
     (%native-alloc realsize ptype)))
 
 (define-cproc native-free (handle::<native-handle>) ::<void>
+  (unless (SCM_C_POINTER_TYPE_P (-> handle type))
+    (Scm_Error "C-pointer handle required, but got: %S" handle))
+  (when (== (-> handle ptr) NULL)
+    (return))                           ;freeing NULL ptr is nop.
   (when (SCM_FALSEP (Scm_Assq 'malloc (-> handle attrs)))
     (Scm_Error "Attempt to free a handle which is not malloc'ed: %S"
                handle))
