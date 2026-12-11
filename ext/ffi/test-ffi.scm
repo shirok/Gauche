@@ -439,7 +439,10 @@
 
          ;; From the reference manual
          (eval
-          '(with-ffi (dlopen "libc" :versions '(6)) ()
+          `(with-ffi ,(cond-expand
+                       [gauche.os.windows (dlopen "msvcrt")]
+                       [else (dlopen "libc" :versions '(6))])
+                     ()
              (define-c-function qsort `(void* size_t size_t
                                               (.function (void* void*) int))
                'void)
