@@ -11215,59 +11215,153 @@ and find the real DSO without the option.)
 
 @defun dlopen dsoname :key paths versions
 @c MOD gauche.ffi
-This is a convenience procedure, and simply calls
+@c EN
+This is a convenience procedure that simply calls
 @code{dynamic-load} with @code{:init-function #f}---that is,
-telling the dynamic loader not to call Gauche-specific initialization function.
-We find it worth to have this shortcut, because it aligns to the
+it tells the dynamic loader not to call the Gauche-specific initialization
+function.
+We find this shortcut worthwhile, because it matches the
 programmer's expectation.
 
-Returns @code{#<dlobj>} object, which can be given to @code{with-ffi}
+Returns a @code{#<dlobj>} object, which can be given to the @code{with-ffi}
 form.
+@c JP
+これは便宜のための手続きで、単に@code{dynamic-load}を
+@code{:init-function #f}付きで呼び出します。つまり、
+Gauche固有の初期化関数を呼ばないように動的ローダに指示します。
+FFIのために動的ロードする場合はそれが期待される動作なので、
+このショートカットを用意しまいた。
 
+@code{#<dlobj>}オブジェクトを返します。これは@code{with-ffi}フォームに
+渡すことができます。
+@c COMMON
+
+@c EN
 The keyword arguments are passed to @code{dynamic-load}.
-@var{Paths} specifies the list of directories to search @var{dsoname}
-if it is given in a relative path---when omitted, the value of
+@var{Paths} specifies the list of directories to search for @var{dsoname}
+if it is given as a relative path---when omitted, the value of
 the parameter @code{dynamic-load-paths} is used.
 @var{Versions} specifies a list of version suffixes, each of
-whose element may be an integer or a string.  The version number is
-attached @emph{after} DSO suffix.  @xref{Loading dynamic library}, for
+which may be an integer or a string.  The version number is
+attached @emph{after} the DSO suffix.  @xref{Loading dynamic library}, for
 the details.
-@end defun
-
-@defun default-ffi-subsystem
-@c MOD gauche.ffi
-@end defun
-
-@defun ffi-subsystem-available? name
-@c MOD gauche.ffi
+@c JP
+キーワード引数は@code{dynamic-load}に渡されます。
+@var{paths}は、@var{dsoname}が相対パスで与えられた場合に探索する
+ディレクトリのリストを指定します。省略された場合はパラメータ
+@code{dynamic-load-paths}の値が使われます。
+@var{versions}はバージョンサフィックスのリストを指定します。
+各要素は整数か文字列です。バージョン番号はDSOのサフィックスの
+@emph{後に}付加されます。詳しくは@ref{Loading dynamic library}を参照してください。
+@c COMMON
 @end defun
 
 @defun native-alloc size-or-type
 @c MOD gauche.ffi
-Returns a native pointer to a memory region allocated by system's malloc.
+@c EN
+Returns a native pointer to a memory region allocated by the system's malloc.
 The memory is not subject to Gauche's GC; you need to either free
-it by yourself, using @code{native-free}, or pass the pointer to
-a foreign function which will be responsible for freeing.
+it yourself, using @code{native-free}, or pass the pointer to
+a foreign function that will be responsible for freeing it.
+@c JP
+システムのmallocで確保したメモリ領域を指すネイティブポインタを返します。
+このメモリはGaucheのGCの管理下にはありません。@code{native-free}を使って
+自分で解放するか、
+責任を持って解放することがわかっている外部関数にポインタを渡す必要があります。
+@c COMMON
 
-It is mainly for foreign functions that take the owneship of the
-objects whose pointer is passed.  You should not pass a native handle
-pointing Gauche objects to such functions, since calling @code{free} on
-those objects will be a disaster.
+@c EN
+It is mainly for foreign functions that take ownership of the
+objects whose pointers are passed.  You should not pass a native handle
+pointing to Gauche objects to such functions, since calling @code{free} on
+those objects would be a disaster.
+@c JP
+この手続きは主に、渡されたポインタが指すオブジェクトの所有権を引き取る
+外部関数のためのものです。そのような関数に、Gaucheのオブジェクトを指す
+ネイティブハンドルを渡してはいけません。
+そのオブジェクトに対して@code{free}が呼ばれると大惨事になります。
+@c COMMON
 
-The @var{size-or-type} argument must be either nonnegative exact integer
-that specifies the size of the memory in bytes to allocate,
-or a @code{<native-type>} object, whose size is allocated.
+@c EN
+The @var{size-or-type} argument must be either a nonnegative exact integer
+that specifies the size of the memory to allocate in bytes,
+or a @code{<native-type>} object with a fixed size,
+in which case memory of the type's size is allocated.
+a pointer to that type.
+@c JP
+引数@var{size-or-type}は、確保するメモリのサイズをバイト数で指定する
+非負の正確な整数か、
+サイズの確定した@code{<native-type>}オブジェクトでなければなりません。
+後者の場合は、その型のサイズ分のメモリが確保されます。
+@c COMMON
 
-If a size is given, the returned handle has a type @code{<void*>}.
-If a native type is given, the returned handle has a pointer to that type.
+@c EN
+If an integer size is given, the returned handle has the type @code{<void*>}.
+If a native type is given, the returned handle has the type of
+@c JP
+整数値でサイズが与えられた場合、返されるハンドルの型は@code{<void*>}です。
+ネイティブタイプが与えられた場合、
+返されるハンドルの型はその型へのポインタ型になります。
+@c COMMON
 @end defun
 
 @defun native-free handle
 @c MOD gauche.ffi
-@var{handle} must be a native handle pointing a memory allocated by
-the system's malloc.  It can be the one created by @code{native-alloc},
-or the one which is returned by a foreign function and whose freeing
-is caller's responsibility.
+@c EN
+@var{handle} must be a native pointer handle to memory allocated by
+the system's malloc.  It can be one created by @code{native-alloc},
+or one that is returned by a foreign function and whose freeing
+is the caller's responsibility.
+@c JP
+@var{handle}は、システムのmallocで確保されたメモリを指す
+ネイティブポインターハンドルでなければなりません。
+@code{native-alloc}で作られたものか、外部関数から返されたもので、
+その解放が呼び出し側の責任であるものが該当します。
+@c COMMON
+
+@c EN
+This procedure frees the memory pointed to by @var{handle}, and marks
+the handle as freed.
+Freeing a null pointer handle has no effect.  Freeing an already
+freed handle raises an error.
+@c JP
+この手続きは@var{handle}が指すメモリを解放し、ハンドルに解放済みの印を付けます。
+ヌルポインタのハンドルを解放しても何も起きません。
+既に解放済みのハンドルを解放しようとするとエラーが投げられます。
+@c COMMON
+@end defun
+
+@deffn {Parameter} default-ffi-subsystem
+@c MOD gauche.ffi
+@c EN
+A parameter whose value is a keyword indicating the FFI subsystem used
+when the @code{with-ffi} options do not specify one.  Currently it can be
+either @code{:native} or @code{:stub}.  Its initial value is determined
+by the OS and processor architecture.
+(If the source containing @code{with-ffi} is precompiled,
+@code{:aot} is used regardless of the value of
+@code{default-ffi-subsystem}.)
+@c JP
+@code{with-ffi}のオプションでFFIサブシステムが指定されなかった場合に
+使われるサブシステムを示すキーワードを値とするパラメータです。
+現在のところ、値は@code{:native}か@code{:stub}のいずれかです。
+初期値はOSとプロセッサアーキテクチャによって決まります。
+(@code{with-ffi}を含むソースがプリコンパイルされる場合は、
+@code{default-ffi-subsystem}の値にかかわらず@code{:aot}が使われます。)
+@c COMMON
+@end deffn
+
+@defun ffi-subsystem-available? name
+@c MOD gauche.ffi
+@c EN
+Returns @code{#t} if @var{name}, a keyword, names one of the FFI subsystems
+available on the running platform, and @code{#f} otherwise.
+An error is signaled if @var{name} isn't a known FFI subsystem.
+@c JP
+キーワード@var{name}が、実行中のプラットフォームで利用可能な
+FFIサブシステムのひとつを指していれば@code{#t}を、そうでなければ@code{#f}を
+返します。@var{name}が既知のFFIサブシステムでなければエラーが投げられます。
+@c COMMON
 @end defun
 
 
