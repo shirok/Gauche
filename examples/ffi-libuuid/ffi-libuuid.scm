@@ -65,30 +65,34 @@
 ;; For uuid raw representation, it is really a uint8_t array.
 (define-type uuid_t (native-type '(.array uint8_t (16))))
 
-;; UUID Variant definitions
-(define-constant UUID_VARIANT_NCS       0)
-(define-constant UUID_VARIANT_DCE       1)
-(define-constant UUID_VARIANT_MICROSOFT 2)
-(define-constant UUID_VARIANT_OTHER     3)
-
-(define-constant UUID_VARIANT_SHIFT     5)
-(define-constant UUID_VARIANT_MASK      #x7)
-
-;; UUID Type definitions
-(define-constant UUID_TYPE_DCE_NIL    0)
-(define-constant UUID_TYPE_DCE_TIME   1)
-(define-constant UUID_TYPE_DCE_SECURITY 2)
-(define-constant UUID_TYPE_DCE_MD5    3)
-(define-constant UUID_TYPE_DCE_RANDOM 4)
-(define-constant UUID_TYPE_DCE_SHA1   5)
-
-(define-constant UUID_TYPE_SHIFT      4)
-(define-constant UUID_TYPE_MASK     #xf)
-
-(define-constant UUID_STR_LEN        37)
-
 ;; C API
-(with-ffi (dlopen "libuuid") ()
+;;   We specify :c-headers so that we can refer to #define-d constants
+;;   by define-c-constant.  If you only need to use C functions and
+;;   variables, you don't need headers.
+(with-ffi (dlopen "libuuid") (:c-headers ("uuid/uuid.h"))
+  ;; UUID Variant definitions
+  (define-c-constant UUID_VARIANT_NCS)
+  (define-c-constant UUID_VARIANT_DCE)
+  (define-c-constant UUID_VARIANT_MICROSOFT)
+  (define-c-constant UUID_VARIANT_OTHER)
+
+  (define-c-constant UUID_VARIANT_SHIFT)
+  (define-c-constant UUID_VARIANT_MASK)
+
+  ;; UUID Type definitions
+  (define-c-constant UUID_TYPE_DCE_NIL)
+  (define-c-constant UUID_TYPE_DCE_TIME)
+  (define-c-constant UUID_TYPE_DCE_SECURITY)
+  (define-c-constant UUID_TYPE_DCE_MD5)
+  (define-c-constant UUID_TYPE_DCE_RANDOM)
+  (define-c-constant UUID_TYPE_DCE_SHA1)
+
+  (define-c-constant UUID_TYPE_SHIFT)
+  (define-c-constant UUID_TYPE_MASK)
+
+  (define-c-constant UUID_STR_LEN)
+
+  ;; Functions
   (define-c-function uuid-clear `(,uuid_t) 'void)
   (define-c-function uuid-compare `((const ,uuid_t) (const ,uuid_t)) 'int)
   (define-c-function uuid-copy `(,uuid_t (const ,uuid_t)) 'void)
