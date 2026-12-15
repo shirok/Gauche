@@ -1,0 +1,4 @@
+This directory contains a sample module to use FFI.
+The Scheme-only library ffi-libuuid.scm allows access to the C functions
+and constants defined in libuuid.  To try it, you need libuuid installed
+in your system---on Debian/Ubuntu, you can get it with `apt install uuid-dev`.

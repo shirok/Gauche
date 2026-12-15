@@ -10659,11 +10659,19 @@ Schemeの手続きと同じように呼び出せます。
 @end deftp
 
 @menu
+* How to FFI::
 * With-ffi form::
 * FFI support procedures::
 @end menu
 
-@node With-ffi form, FFI support procedures, Foreign function interface, Foreign function interface
+@node How to FFI, With-ffi form, Foreign function interface, Foreign function interface
+@subsection How to FFI
+@c NODE FFIの使い方
+
+
+
+
+@node With-ffi form, FFI support procedures, How to FFI, Foreign function interface
 @subsection @code{with-ffi} form
 @c NODE @code{with-ffi}フォーム
 
