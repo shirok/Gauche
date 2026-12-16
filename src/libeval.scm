@@ -252,6 +252,8 @@
   (delay (string->regexp "INPUT\\((lib\\S+)\\s")))
 (define %dlname-var-rx
   (delay (string->regexp "dlname='([^'\\s]+)'")))
+(define %group-command-rx
+  (delay (string->regexp "GROUP\\s*\\(\\s*(\\S+)")))
 
 (define (%find-real-dso-path errmsg)
   (define (%read-ascii iport size)
@@ -268,6 +270,8 @@
     (rxmatch->string (force %input-command-rx) content 1))
   (define (dlname-var path content)
     (rxmatch->string (force %dlname-var-rx) content 1))
+  (define (group-command content)
+    (rxmatch->string (force %group-command-rx) content 1))
   (and-let* ([path (rxmatch->string (force %open-dlo-errmsg-rx) errmsg 1)]
              [ (file-exists? path) ]
              [stat (sys-stat path)]
@@ -276,15 +280,18 @@
       (^[iport]
         (and-let* ([content (%read-ascii iport (~ stat'size))]
                    [dlname (or (input-command content)
-                               (dlname-var path content))])
+                               (dlname-var path content)
+                               (group-command content))])
           (when (%load-verbose?)
             (format (current-error-port)
                     ";;~v,aFound dlname from linker script: ~a\n"
                     (* (length (current-load-history)) 2) "" ; indent
                     dlname))
-          (let1 paths (string-split path #\/)
-            (and (pair? paths)
-                 (string-join `(,@(drop-right paths 1) ,dlname) "/"))))))))
+          (if (#/^\// dlname)
+            dlname
+            (let1 paths (string-split path #\/)
+              (and (pair? paths)
+                   (string-join `(,@(drop-right paths 1) ,dlname) "/")))))))))
 
 ;; Returns all combinations of dso_suffixes and versions.
 (define (%all-dlo-suffixes/versions versions)
@@ -428,7 +435,7 @@
 ;;   If SUFFIXES is given, after the filename is tested, names with
 ;;   each element in SUFFIXES list appended are tried.
 ;;   The element in SUFFIXES is directly appended to the FILENAME;
-;;   so usually it begins with dot.
+;;   so usually it begins with a dot.
 ;;
 ;;   PATHs may contain a regular file, or a path beginning with "@".
 ;;   If find-load-file steps on such a path, it calls procedures chained
