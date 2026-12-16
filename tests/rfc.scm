@@ -580,6 +580,7 @@
        (http-compose-query "/search" '((q "foo bar") (n 20))))
 
 (define *http-port* 6726)
+(define *http-port-2* 6727)   ; another server, for cross-origin redirect
 
 (define (alist-equal? alis1 alis2)
   (define (%sort alis)
@@ -604,10 +605,11 @@
            [x x])))
 
 (define *simple-httpd*
-  '(
+  `(
     (use gauche.net)
     (use rfc.822)
-    (define *http-port* 6726)
+    (define *http-port* ,*http-port*)
+    (define *http-port-2* ,*http-port-2*)
 
     (define %predefined-contents
       (let1 ht (make-hash-table 'string=?)
@@ -617,6 +619,9 @@
         (hash-table-put! ht "/redirect11"
                          '("HTTP/1.x 302 Moved Temporarily\n"
                            "Location: /redirect12\n\n"))
+        (hash-table-put! ht "/redirect-cross-origin"
+                         `("HTTP/1.x 302 Moved Temporarily\n"
+                           ,#"Location: http://localhost:~|*http-port-2*|/redirected\n\n"))
         (hash-table-put! ht "/redirect21"
                          '("HTTP/1.x 301 Moved Permanently\n"
                            "Location: /redirect12\n\n"))
@@ -665,8 +670,10 @@
               (loop))
             (error "malformed request line:" request-line)))))
 
+    ;; The command-line argument specifies the port to listen.
     (define (main args)
-      (let1 socket (make-server-socket 'inet *http-port* :reuse-addr? #t)
+      (let1 socket (make-server-socket 'inet (string->number (cadr args))
+                                       :reuse-addr? #t)
         (print "ready") (flush) ; handshake
         (http-server socket)
         0)))
@@ -675,9 +682,10 @@
 ;; sys-fork causes problems on windows platform (both cygwin and mingw), so
 ;; we go with run-process.  We assume ./gosh is THE gosh we want to run.
 (with-output-to-file "testsrv.o" (lambda () (for-each write *simple-httpd*)))
-(let1 p (run-process '("./gosh" "-ftest" "./testsrv.o") :output :pipe)
-  (read-line (process-output p)) ; handshake
-  )
+(dolist [port (list *http-port* *http-port-2*)]
+  (let1 p (run-process `("./gosh" "-ftest" "./testsrv.o" ,(x->string port))
+                       :output :pipe)
+    (read-line (process-output p)))) ; handshake
 
 (let ([expected `(("method" "GET")
                   ("request-uri" "/get")
@@ -798,6 +806,54 @@
                          :sender (http-null-sender))
          (list code (rfc822-header-ref headers "location"))))
 
+(test* "http-get (cross-origin redirect drops sensitive headers)"
+       `(("request-uri" "/redirected")
+         ("host" ,#"localhost:~*http-port-2*")
+         ("my-header" "foo")
+         ("authorization" #f)
+         ("x-api-key" #f))
+       (receive (code headers body)
+           (http-request 'GET #"localhost:~*http-port*" "/redirect-cross-origin"
+                         :authorization "Bearer secret-token"
+                         :x-api-key "secret-key"
+                         :my-header "foo")
+         (let1 r (read-from-string body)
+           (map (^k (list k (cond [(assoc-ref r k) => car] [else #f])))
+                '("request-uri" "host" "my-header"
+                  "authorization" "x-api-key")))))
+
+;; Header names are case-insensitive, both in request headers and in
+;; http-sensitive-headers.
+(test* "http-sensitive-headers canonicalization"
+       '(:x-custom-secret :authorization)
+       (parameterize ([http-sensitive-headers '(:X-Custom-Secret :Authorization)])
+         (http-sensitive-headers)))
+
+;; Credentials given by :auth-user/:auth-password produce authorization
+;; header via the default auth handler.  It should be kept on same-origin
+;; redirect, but dropped on cross-origin redirect.
+(let1 basic-auth #"Basic ~(base64-encode-string \"user:pass\")"
+  (test* "http-get (same-origin redirect keeps auth-user credentials)"
+         `(("request-uri" "/redirect12")
+           ("authorization" ,basic-auth))
+         (receive (code headers body)
+             (http-request 'GET #"localhost:~*http-port*" "/redirect11"
+                           :auth-user "user" :auth-password "pass")
+           (let1 r (read-from-string body)
+             (map (^k (list k (cond [(assoc-ref r k) => car] [else #f])))
+                  '("request-uri" "authorization")))))
+
+  (test* "http-get (cross-origin redirect drops auth-user credentials)"
+         `(("request-uri" "/redirected")
+           ("host" ,#"localhost:~*http-port-2*")
+           ("authorization" #f))
+         (receive (code headers body)
+             (http-request 'GET #"localhost:~*http-port*" "/redirect-cross-origin"
+                           :auth-user "user" :auth-password "pass")
+           (let1 r (read-from-string body)
+             (map (^k (list k (cond [(assoc-ref r k) => car] [else #f])))
+                  '("request-uri" "host" "authorization"))))))
+
 (test* "http-get (loop)" (test-error <http-error>)
        (http-request 'GET #"localhost:~*http-port*" "/loop1"))
 
@@ -874,7 +930,11 @@
 (test* "<http-error>" #t
        (guard (e (else (is-a? e <http-error>)))
          (http-request 'GET #"localhost:~*http-port*" "/exit")))
+(test* "<http-error> (server 2)" #t
+       (guard (e (else (is-a? e <http-error>)))
+         (http-request 'GET #"localhost:~*http-port-2*" "/exit")))
 
+(sys-waitpid -1)
 (sys-waitpid -1)
 
 

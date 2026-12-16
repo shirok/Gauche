@@ -1,5 +1,9 @@
 2026-12-16  Shiro Kawai  <shiro@acm.org>
 
+	* lib/rfc/http.scm (redirect-connection!): Drop sensitive headers
+	  when redirection is requested to a different server.  This closes
+	  a security risk to leak out credentials.
+
 	* src/libeval.scm (%find-real-dso-path): Recognize GNU ld
 	  linker script GROUP command.  This allows (dlopen "libc")
 	  on linux.
