@@ -19018,6 +19018,38 @@ The default value is @code{#f} (no proxy).
 @c COMMON
 @end deffn
 
+@deffn {Parameter} http-sensitive-headers :optional value
+@c MOD rfc.http
+@c EN
+A list of request header names as keywords, that can carry sensitive
+information.
+
+The listed request headers
+are removed when the server sends a redirect response (3xx) to a different
+host/port/scheme.  This prevents sensitive information from leaking.
+
+The keywords in the given value are lowercased, and compared with the
+lowercased request header names, so that the match is case-insensitive.
+
+This parameter can also be used to filter what to be logged.
+
+The default value is @code{(:authorization :x-api-key)}.
+@c JP
+取り扱い注意な情報を持つリクエストヘッダ名(キーワード)のリストです。
+
+サーバが、異なるホスト/ポート/スキームへのリダイレクト応答(3xx)を返した場合、
+ここに挙げられたリクエストヘッダはリダイレクト先へのリクエストからは取り除かれます。
+これにより、機密情報が漏洩するのを防ぎます。
+
+与えられた値のキーワードは小文字に変換され、小文字に変換された
+リクエストヘッダ名と比較されます。つまり、大文字小文字は区別されません。
+
+このパラメータはまた、ログに書き出す情報をフィルタするのにも使えるでしょう。
+
+デフォルトの値は@code{(:authorization :x-api-key)}です。
+@c COMMON
+@end deffn
+
 @deffn {Parameter} http-default-redirect-handler :optional value
 @c MOD rfc.http
 @c EN
@@ -19101,7 +19133,6 @@ behavior in a specific request:
         ((http-default-request-handler) method status headers body))))
 @end example
 @end deffn
-
 
 @defun http-compose-query path params :optional encoding
 @c MOD rfc.http

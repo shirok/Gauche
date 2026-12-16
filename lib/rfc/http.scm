@@ -70,6 +70,7 @@
           http-get http-head http-post http-put http-delete
           http-default-auth-handler
           http-default-redirect-handler
+          http-sensitive-headers
 
           http-secure-connection-available?
           )
@@ -102,6 +103,25 @@
 ;; global proxy settings.  can be overridden by :proxy keyword
 ;; argument.
 (define http-proxy (make-parameter #f))
+
+;; Header names are case-insensitive.  To compare them, we convert them
+;; to lowercase keywords.
+(define (%canonical-header-keyword name)
+  (make-keyword (string-downcase (if (keyword? name)
+                                   (keyword->string name)
+                                   (x->string name)))))
+
+;; Headers that carry credentials.  When we handle redirection
+;; to a different origin (scheme, host or port), these headers are omitted
+;; from the new request.  Each entry is a header name, either a keyword,
+;; a symbol or a string; it is canonicalized to a lowercase keyword.
+(define http-sensitive-headers
+  (make-parameter '(:authorization :x-api-key)
+                  (^[names]
+                    (unless (and (list? names) (every keyword? names))
+                      (error "http-sensitive-headers requires a list of \
+                              header names, but got:" names))
+                    (map %canonical-header-keyword names))))
 
 ;; The default redirect handler
 (define http-default-redirect-handler
@@ -256,7 +276,8 @@
                                         '(:proxy-connection keep-alive)
                                         '(:connection keep-alive))]
                [#t @ `(:host ,host :user-agent ,user-agent
-                       ,@(http-auth-headers conn) ,@extra-headers)]))
+                       ,@(http-auth-headers conn)
+                       ,@(~ conn'extra-headers))]))
 
   ;; If we decide to give up redirection, we read from already-retrieved
   ;; body of 3xx reply.  This modifies reply headers if necessary.
@@ -532,6 +553,22 @@
         (connection-shutdown (~ conn'socket) 'both)
         (set! (~ conn'socket) #f))
       (set! (~ conn'server) new-server)
+      ;; If we redirect to a different server / secue level, drop sensitive
+      ;; headers.  Dropping auth-handler prevents a custom handler
+      ;; inadvertently re-adds the authorization header.
+      (set! (~ conn'auth-handler) #f)
+      (set! (~ conn'auth-user) #f)
+      (set! (~ conn'auth-password) #f)
+      (let1 sensitive (http-sensitive-headers)
+        (update! (~ conn'extra-headers)
+                 (^[hdrs]
+                   (append-map (^[kv]
+                                 (if (memq (%canonical-header-keyword (car kv))
+                                           sensitive)
+                                   '()
+                                   kv))
+                               (slices hdrs 2)))))
+
       ;; NB: If the server redirects http connection to https, we don't have
       ;; a chance for the caller to select alternative TLS flavor---for the
       ;; time being we blindly assume tls.
