@@ -745,7 +745,8 @@
                      (map (^[val] (shell-escape-string #"-D~|var|=~val")) val)]
                     [var `(,#"-D~var")]))
                 defs))
-  (call-with-input-process `(,(gauche-config "--cc") "-E" ,@Is ,@Ds ,file)
+  (call-with-input-process `(,@(string-split (gauche-config "--cc") #/\s(?=-)/)
+                             "-E" ,@Is ,@Ds ,file)
     proc
     :on-abnormal-exit :ignore))
 
