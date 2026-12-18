@@ -27,15 +27,16 @@
 (define (wrap-with-test-directory thunk dirs :optional (mkdir? #t))
   ;; cleanup may fail due to the timing (exp. on mingw), so we retry
   ;; with delay.
-  (define (remove-dirs dirs)
+  (define (remove-dir dir)
     (let loop ([retry 0])
       (if (< retry 3)
         (or (guard (e [<system-error> #f])
-              (apply remove-files dirs)
+              (remove-files dir)
               #t)
             (begin (sys-sleep 1) (loop (+ retry 1))))
-        (apply remove-files dirs))))
-  (remove-dirs dirs)
+        (remove-files dir))))
+  (define (remove-dirs dirs)
+    (for-each remove-dir dirs))
   (when mkdir? (for-each make-directory* dirs))
   (unwind-protect (thunk) (remove-dirs dirs)))
 

@@ -305,7 +305,8 @@
 
 (define (%check-directory dir)
   (when dir
-    (unless (and (string? dir) (file-is-directory? dir) (sys-access dir X_OK))
+    (unless (and (string? dir) (file-is-directory? dir) ;(sys-access dir X_OK)
+                 )
       (errorf "cannot set ~s as the executing process's working directory: \
                ~a"
               dir

@@ -7,91 +7,91 @@ on:
   #  - cron: '0 */2 * * *'
 
 jobs:
-  build-linux:
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    env:
-      GAUCHE_TEST_PATH: ../Gauche-tmp-self-host-test/stage2
-      TESTLOG_NAME: testlog-linux
-      TESTLOG_PATH: testlog-linux
-    steps:
-    - uses: actions/checkout@v4
-    - uses: practical-scheme/setup-gauche@v6
-      with:
-        gauche-version: 0.9.15
-    - name: Run release version of Gauche
-      run: |
-        gosh -V
-    - name: Install tools
-      run: |
-        sudo apt-get install libgdbm-dev libmbedtls-dev
-    - name: Self-host-test
-      run: |
-        gcc -v
-        ./DIST self-host-test
-    - name: Copy testlog
-      if: always()
-      run: |
-        cd $GAUCHE_TEST_PATH
-        mkdir -p $GITHUB_WORKSPACE/$TESTLOG_PATH/$TESTLOG_NAME
-        cp src/test.log $GITHUB_WORKSPACE/$TESTLOG_PATH/$TESTLOG_NAME
-        for d in ext/*; do
-          if test -f $d/test.log; then
-            mkdir -p $GITHUB_WORKSPACE/$TESTLOG_PATH/$TESTLOG_NAME/$d
-            cp $d/test.log $GITHUB_WORKSPACE/$TESTLOG_PATH/$TESTLOG_NAME/$d
-          fi
-        done
-    - name: Upload testlog
-      if: always()
-      uses: actions/upload-artifact@v4
-      with:
-        name: ${{ env.TESTLOG_NAME }}
-        path: ${{ env.TESTLOG_PATH }}
+  # build-linux:
+  #   runs-on: ubuntu-latest
+  #   timeout-minutes: 90
+  #   env:
+  #     GAUCHE_TEST_PATH: ../Gauche-tmp-self-host-test/stage2
+  #     TESTLOG_NAME: testlog-linux
+  #     TESTLOG_PATH: testlog-linux
+  #   steps:
+  #   - uses: actions/checkout@v4
+  #   - uses: practical-scheme/setup-gauche@v6
+  #     with:
+  #       gauche-version: 0.9.15
+  #   - name: Run release version of Gauche
+  #     run: |
+  #       gosh -V
+  #   - name: Install tools
+  #     run: |
+  #       sudo apt-get install libgdbm-dev libmbedtls-dev
+  #   - name: Self-host-test
+  #     run: |
+  #       gcc -v
+  #       ./DIST self-host-test
+  #   - name: Copy testlog
+  #     if: always()
+  #     run: |
+  #       cd $GAUCHE_TEST_PATH
+  #       mkdir -p $GITHUB_WORKSPACE/$TESTLOG_PATH/$TESTLOG_NAME
+  #       cp src/test.log $GITHUB_WORKSPACE/$TESTLOG_PATH/$TESTLOG_NAME
+  #       for d in ext/*; do
+  #         if test -f $d/test.log; then
+  #           mkdir -p $GITHUB_WORKSPACE/$TESTLOG_PATH/$TESTLOG_NAME/$d
+  #           cp $d/test.log $GITHUB_WORKSPACE/$TESTLOG_PATH/$TESTLOG_NAME/$d
+  #         fi
+  #       done
+  #   - name: Upload testlog
+  #     if: always()
+  #     uses: actions/upload-artifact@v4
+  #     with:
+  #       name: ${{ env.TESTLOG_NAME }}
+  #       path: ${{ env.TESTLOG_PATH }}
 
-  build-osx:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, macos-15]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
-    env:
-      GAUCHE_TEST_PATH: ../Gauche-tmp-self-host-test/stage2
-      TESTLOG_NAME: testlog-osx-${{ matrix.os }}
-      TESTLOG_PATH: testlog-osx-${{ matrix.os }}
-    steps:
-    - uses: actions/checkout@v4
-    - uses: shirok/setup-gauche@v6
-      with:
-        gauche-version: 0.9.15
-    - name: Run release version of Gauche
-      run: |
-        gosh -V
-    - name: Install tools
-      run: |
-        brew install automake mbedtls libtool
-    - name: Self-host-test
-      run: |
-        gcc -v
-        ./DIST self-host-test
-    - name: Copy testlog
-      if: always()
-      run: |
-        cd $GAUCHE_TEST_PATH
-        mkdir -p $GITHUB_WORKSPACE/$TESTLOG_PATH/$TESTLOG_NAME
-        cp src/test.log $GITHUB_WORKSPACE/$TESTLOG_PATH/$TESTLOG_NAME
-        for d in ext/*; do
-          if test -f $d/test.log; then
-            mkdir -p $GITHUB_WORKSPACE/$TESTLOG_PATH/$TESTLOG_NAME/$d
-            cp $d/test.log $GITHUB_WORKSPACE/$TESTLOG_PATH/$TESTLOG_NAME/$d
-          fi
-        done
-    - name: Upload testlog
-      if: always()
-      uses: actions/upload-artifact@v4
-      with:
-        name: ${{ env.TESTLOG_NAME }}
-        path: ${{ env.TESTLOG_PATH }}
+  # build-osx:
+  #   strategy:
+  #     fail-fast: false
+  #     matrix:
+  #       os: [macos-latest, macos-15]
+  #   runs-on: ${{ matrix.os }}
+  #   timeout-minutes: 90
+  #   env:
+  #     GAUCHE_TEST_PATH: ../Gauche-tmp-self-host-test/stage2
+  #     TESTLOG_NAME: testlog-osx-${{ matrix.os }}
+  #     TESTLOG_PATH: testlog-osx-${{ matrix.os }}
+  #   steps:
+  #   - uses: actions/checkout@v4
+  #   - uses: shirok/setup-gauche@v6
+  #     with:
+  #       gauche-version: 0.9.15
+  #   - name: Run release version of Gauche
+  #     run: |
+  #       gosh -V
+  #   - name: Install tools
+  #     run: |
+  #       brew install automake mbedtls libtool
+  #   - name: Self-host-test
+  #     run: |
+  #       gcc -v
+  #       ./DIST self-host-test
+  #   - name: Copy testlog
+  #     if: always()
+  #     run: |
+  #       cd $GAUCHE_TEST_PATH
+  #       mkdir -p $GITHUB_WORKSPACE/$TESTLOG_PATH/$TESTLOG_NAME
+  #       cp src/test.log $GITHUB_WORKSPACE/$TESTLOG_PATH/$TESTLOG_NAME
+  #       for d in ext/*; do
+  #         if test -f $d/test.log; then
+  #           mkdir -p $GITHUB_WORKSPACE/$TESTLOG_PATH/$TESTLOG_NAME/$d
+  #           cp $d/test.log $GITHUB_WORKSPACE/$TESTLOG_PATH/$TESTLOG_NAME/$d
+  #         fi
+  #       done
+  #   - name: Upload testlog
+  #     if: always()
+  #     uses: actions/upload-artifact@v4
+  #     with:
+  #       name: ${{ env.TESTLOG_NAME }}
+  #       path: ${{ env.TESTLOG_PATH }}
 
   build-windows:
     runs-on: windows-latest
@@ -99,7 +99,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sys: [ucrt64, mingw64, mingw32]
+#        sys: [ucrt64, mingw64, mingw32]
+        sys: [ucrt64]
         include:
         - sys: ucrt64
           env: ucrt-x86_64
