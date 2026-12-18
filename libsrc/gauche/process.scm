@@ -306,8 +306,13 @@
 (define (%check-directory dir)
   (when dir
     (unless (and (string? dir) (file-is-directory? dir) (sys-access dir X_OK))
-      (errorf "cannot set ~s as the executing process's working directory"
-              dir))))
+      (errorf "cannot set ~s as the executing process's working directory: \
+               ~a"
+              dir
+              (cond [(not (string? dir)) "not a string"]
+                    [(not (file-is-directory? dir)) "not a directory"]
+                    [(not (sys-access dir X_OK)) "access denied"]
+                    [else "unknown reason"])))))
 
 ;; The archane API, where one can mix keyword args and command arguments.
 ;; This API is taken from STk.  Now we don't need STk compatibility much,
