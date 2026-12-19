@@ -1993,6 +1993,15 @@
        (no-signedness)
        (rec type s)]
 
+      [(or ('complex etype)
+           (etype 'complex))
+       (no-signedness)
+       (let1 e (rec etype #f)
+         (cond [(eqv? e <double>) <double-complex>]
+               [(eqv? e <float>) <float-complex>]
+               [(eqv? e <longdouble-complex>) <longdouble-complex>]
+               [else (error "Invalid base type for complex:" etype)]))]
+
       ;; List with an inserted <native-type> instance, e.g. (,foo *),
       ;; (const ,foo *), (,foo **).  The remaining elements must be
       ;; modifier symbols (const, *, **, etc.).
