@@ -415,10 +415,19 @@
                          body)
             (values (map unwrap-syntax cdefs) extra-forms)))
 
+        ;; Check validity of options list
+        (define opts
+          (rlet1 xs (unwrap-syntax options)
+            (unless (and (list? xs)
+                         (even? (length xs))
+                         (every (^p (keyword? (car p))) (slices xs 2)))
+              (error "with-ffi option must be a keyword-value list, but got:"
+                     xs))))
+
         ;; Determine which subsystem to use.  This has to be defined
         ;; before we create cdef-specs.
         (define subsystem
-          (cond [(get-keyword :subsystem (unwrap-syntax options) #f)]
+          (cond [(get-keyword :subsystem opts #f)]
                 [((with-module gauche.internal precompiling?)) :aot]
                 [else (default-ffi-subsystem)]))
 
@@ -647,17 +656,17 @@
         (ecase subsystem
           [(:native)
            (quasirename r
-             `(with-native-ffi ,dlo-var ,dlo-expr ,options ,cdef-specs
+             `(with-native-ffi ,dlo-var ,dlo-expr ,opts ,cdef-specs
                                ,final-forms))]
           [(:stub :stubgen)
            (when (eq? subsystem :stubgen)
              (warn "FFI :stubgen subsystem is now called :stub subsystem.\n"))
            (quasirename r
-             `(with-stub-ffi ,dlo-var ,dlo-expr ,options ,cdef-specs
+             `(with-stub-ffi ,dlo-var ,dlo-expr ,opts ,cdef-specs
                              ,final-forms))]
           [(:aot)
            (quasirename r
-             `(with-aot-ffi ,dlo-var ,dlo-expr ,options ,cdef-specs
+             `(with-aot-ffi ,dlo-var ,dlo-expr ,opts ,cdef-specs
                             ,final-forms))]
           )]))))
 
