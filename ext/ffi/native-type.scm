@@ -1563,7 +1563,7 @@
                             (make-c-pointer-type (~ type'element-type)))))
 
   (define (bad)
-    (error "native& requires aggregate type ahndle, or \
+    (error "native& requires aggregate type handle, or \
             a pointer handle to aggregate type, but got:"
            handle))
   (assume-type handle <native-handle>)
@@ -1655,6 +1655,8 @@
                    (Scm_Error "Given size %ld exceeds array size of %S"
                               size handle))])))]
           [else (goto bad)])
+    (when (== (-> handle ptr) NULL)
+      (return SCM_FALSE))
     (return (Scm_MakeString (-> handle ptr) size -1
                             (logior (?: shared?
                                         SCM_STRING_IMMUTABLE
