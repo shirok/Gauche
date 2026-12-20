@@ -2001,9 +2001,37 @@
          (copy-handle-memory! nullh h)))
 
 ;;;----------------------------------------------------------
-(test-section "pointer comparison")
+(test-section "pointer arithmetic & comparison")
 
 (define (sign x) (cond [(< x 0) -1] [(> x 0) 1] [else 0]))
+
+(let* ([p0  (make-c-array-handle <int> 10)]
+       [p1  (native& p0 5)]
+       [p2  (native& p0 7)])
+  (test* "c-pointer-diff int[]" 5
+         (c-pointer-diff p1 p0))
+  (test* "c-pointer-diff int[]" -5
+         (c-pointer-diff p0 p1))
+  (test* "c-pointer-diff int[]" 2
+         (c-pointer-diff p2 p1))
+  (test* "c-pointer-diff int[]" -2
+         (c-pointer-diff p1 p2))
+  (test* "c-pointer-diff int[]" 0
+         (c-pointer-diff p0 p0))
+  (test* "c-pointer-diff int[]" 0
+         (c-pointer-diff p1 p1))
+  (test* "c-pointer-diff void*" (* 5 (~ <int>'size))
+         (c-pointer-diff (cast-handle 'void* p1) (cast-handle 'void* p0)))
+  )
+
+(let* ()
+  (test* "c-pointer-diff error" (test-error <error> #/Cannot take diff of/)
+         (c-pointer-diff (make-c-array-handle <int> 1)
+                         (make-c-array-handle <c-char> 1)))
+  (test* "c-pointer-diff error" (test-error <error> #/type is supposed to be/)
+         (c-pointer-diff (make-native-handle (native-type '(.struct (x::int))))
+                         (make-native-handle (native-type '(.struct (x::int))))))
+  )
 
 (let* ([data  (make-u8vector 32 0)]
        [int*  (make-c-pointer-type <int>)]

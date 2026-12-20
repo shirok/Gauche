@@ -1561,7 +1561,7 @@
                                     pointee-type)
   ;; Special treatment of void*; it's convenient to have it as a singleton.
   ;; TODO: We can make single-level indiration all singletons by caching it,
-  ;; for thye appeare frequently.
+  ;; for they appear frequently.
   (if (SCM_EQ pointee-type (Scm_NativeVoidType))
     (return (Scm_NativeVoidPointerType))
     (return (%make-c-pointer-type-fn pointer-type-name pointee-type))))

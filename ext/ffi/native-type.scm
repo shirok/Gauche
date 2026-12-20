@@ -120,6 +120,7 @@
           cast-handle
           copy-handle-memory!
 
+          c-pointer-diff
           c-pointer-compare
           c-pointer=?
           c-pointer<?
@@ -1225,6 +1226,47 @@
    [(c-union-handle? a)
     (and (c-union-handle? b) (zero? (c-memwise-compare a b)))]
    [else #f]))
+
+;;;
+;;; Pointer arithmetic
+;;;
+
+;; Obtain the pointer pointed by the pointer-like handle.
+(define-cfn get-handle-pointer (handle::ScmNativeHandle*) ::void* :static
+  (let* ([type::ScmNativeType* (-> handle type)])
+    (unless (or (SCM_C_POINTER_TYPE_P type)
+                (SCM_C_ARRAY_TYPE_P type)
+                (SCM_C_FUNCTION_TYPE_P type))
+      (Scm_Error "c-pointer-like type handle is expected, but got: %S" handle))
+    (return (-> handle ptr))))
+
+;; c-array -> c-pointer
+;; c-function -> c-pointer to function
+;; we assume type is c-pointer-like type.
+(define (%c-pointer-equiv-type type)
+  (cond [(c-array-type? type)
+         (make-c-pointer-type (%array-dereference-type type '(0)))]
+        [(c-function-type? type) (make-c-pointer-type type)]
+        [else type]))
+
+(define-cproc %c-pointer-diff (handle1::<native-handle>
+                               handle2::<native-handle>
+                               etype::<native-type>) ; pointed element type
+  ::<fixnum>
+  (let* ([p1::void* (get-handle-pointer handle1)]
+         [p2::void* (get-handle-pointer handle2)]
+         [size::ScmSmallInt (-> etype size)])
+    (return (/ (- p1 p2) size))))
+
+(define (c-pointer-diff handle1 handle2)
+  (assume handle1 <native-handle>)
+  (assume handle2 <native-handle>)
+  (let* ([t1 (%c-pointer-equiv-type (native-handle-type handle1))]
+         [t2 (%c-pointer-equiv-type (native-handle-type handle2))])
+    (unless (equal? t1 t2)
+      (errorf "Cannot take diff of handles of different pointer types: ~s ~s"
+              handle1 handle2))
+    (%c-pointer-diff handle1 handle2 (c-pointer-type-pointee t1))))
 
 ;;;
 ;;; Low-level accessor/modifier
