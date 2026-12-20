@@ -10668,6 +10668,188 @@ Schemeの手続きと同じように呼び出せます。
 @subsection How to FFI
 @c NODE FFIの使い方
 
+@subsubheading Calling simple functions
+
+Let's look at a simple example.  The following code exposes
+libc's @code{atoi} function to Scheme:
+
+@example
+(use gauche.ffi)
+
+(with-ffi (dlopen "libc") ()
+  (define-c-function atoi '(c-string) 'int))
+@end example
+
+(Switch @code{libc} to @code{msvcrt} if you're running on MinGW).
+
+The function can be called from Scheme:
+
+@example
+(atoi "12345") @result{} 12345
+@end example
+
+There is a lot going on here.  Let's unpack it.
+
+The first argument of the @code{with-ffi} macro is an @emph{expression} that
+evaluates to a dynamic object.  It is evaluated.  @code{dlopen}
+is a convenient procedure to open one (@pxref{FFI support procedures}).
+
+@example
+gosh> (dlopen "libc")
+#<dlobj "/lib/x86_64-linux-gnu/libc.so.6" (loaded)>
+@end example
+
+Since the first argument is evaluated, you can bind the result of
+@code{dlopen} to a variable and refer to it, or you can pass another expression.
+
+@example
+(define dlo (dlopen "libc"))
+
+(with-ffi dlo ...)
+@end example
+
+The second argument of @code{with-ffi} is a list of FFI options.
+This list is not evaluated, as it is parsed by the macro expander.
+We'll come back to FFI options later.
+
+What follows is a list of definitions---either FFI definition forms
+such as @code{define-c-function}, or ordinary @code{define}s.
+The @code{with-ffi} form does not create a scope---that is, those
+definitions are spliced into the surrounding scope.
+
+Some FFI subsystems insert bindings only to the toplevel of the current
+module, so we recommend placing the @code{with-ffi} form at the toplevel as well
+to avoid discrepancies among subsystems.
+
+The definition we have is as follows:
+
+@example
+(define-c-function atoi '(c-string) 'int)
+@end example
+
+This looks up C's @code{atoi} function and binds it to Scheme's @code{atoi}.
+The second argument is a list of argument types; in our case, it takes
+one argument whose type is @code{c-string} (we'll explain it in detail later).
+The third argument is the return type, which is @code{int}.
+
+Both the argument list and the return type are evaluated.  That allows you
+to use native type instances, e.g.:
+
+@example
+(define-c-function atoi `(,<c-string>) <int>)
+@end example
+
+In fact, the @code{with-ffi} macro passes each element of the argument list and
+the return type to the @code{native-type} procedure, which converts symbolic
+notation of native types (native type signatures) to native type instances,
+while passing through native type instances.  @xref{Native type signature},
+for the details.
+
+Note that the actual signature of C's @code{atoi} is
+@code{int atoi(const char*)}.  C conflates a character string and an array
+of characters (in that regard, it also conflates an array of bytes).
+We can't figure it out from the type declaration alone.
+So we have a few conventions.
+
+@itemize
+@item
+To pass a C character string (a utf-8 encoded byte array, terminated with NUL),
+you can declare the type with the @code{<c-string>} native type (or the signature
+@code{c-string}).  You can pass a Scheme string as an argument, and it is
+converted to a C string.
+@item
+When you declare the argument as @code{char*}, it expects a native handle
+to an array of a byte type (actually it accepts an array of @code{<c-char>},
+@code{<int8>}, or @code{<uint8>}).  @xref{Native handles}, for the
+details.
+@end itemize
+
+Be aware that, when you pass a Scheme object to a C function,
+the memory is still owned by Gauche and can be garbage-collected
+when there's no live Scheme reference to the object.
+If the C function retains a reference to the object, you need to keep
+a Scheme-side reference for as long as the C function uses it.
+If the C function ``owns'' the passed object, that is, it is responsible
+for freeing the memory, you need to create
+a handle with system-allocated memory using @code{string->c-char*} etc.
+(@pxref{C data converters}).
+
+@subsubheading Handling pointers
+
+You can't avoid dealing with pointers when you interface with C.
+Native handles are the way to go.  Let's see how we interface with
+@code{strtol}.
+
+@example
+(use gauche.ffi)
+
+(with-ffi (dlopen "libc") ()
+  (define-c-function strtol '((const char *) (char **) int) 'long))
+@end example
+
+The first argument is input-only, so we could use @code{c-string} as in
+the @code{atoi} example above, but we declare it as a pointer
+so that we can illustrate pointer handling.
+
+The second argument is tricky.  It is an ``out'' argument---the function
+will fill the variable pointed to by the argument.  To pass an ``out''
+argument of a primitive or pointer type,
+you need to create a 1-element array of the variable and pass it
+as an argument (yes, I know it's awkward):
+
+@example
+(use gauche.native-type)
+
+(let* ([iptr (string->c-char* "12345abc")]
+       [rptr (make-c-array-handle 'char* 1)]
+       [r (strtol iptr rptr 10)])
+  (values r (c-char*->string (native-aref rptr 0))))
+ @result{} 12345 @r{and} "abc"
+@end example
+
+@code{iptr} gets a pointer handle to the c-char array
+containing @code{"12345abc"}.  @code{rptr} gets a pointer handle to a
+one-element array of type @code{char*}.  @code{rptr} can be passed
+to a @code{char**} argument.  To retrieve the value filled in by
+@code{strtol}, you can use @code{(native-aref rptr 0)}.
+
+This is a lot of trouble just to call @code{strtol}, isn't it?
+You may want to have a convenience wrapper function if you call it frequently.
+A typical pattern is to define a foreign function with a @code{%} prefix;
+it still refers to the C function @code{strtol} (without the @code{%} prefix),
+but from Scheme it is referred to as @code{%strtol}.  Then you can write
+a wrapper function @code{strtol} around it.
+
+@example
+(use gauche.ffi)
+(use gauche.native-type)
+
+(with-ffi (dlopen "libc") ()
+  (define-c-function %strtol '((const char *) (const char **) int) 'long))
+
+(define (strtol input base)
+  (let* ([iptr (string->c-char* input)]
+         [rptr (make-c-array-handle 'char* 1)]
+         [r (%strtol iptr rptr base)])
+    (values r (c-char*->string (native-aref rptr 0)))))
+@end example
+
+The advantage of using a native handle instead of @code{<c-string>} is
+that you can take the pointer difference between @code{iptr} and
+@code{(native-aref rptr 0)}, if necessary.  If you use @code{<c-string>},
+the extraction of the internal pointer is implicit and you can't compare
+the output value in @code{rptr} against the input pointer.
+
+@subsubheading Handling aggregates
+
+
+@subsubheading C callbacks
+
+
+
+
+
+
 
 
 
@@ -17130,6 +17312,25 @@ the valid memory region isn't often explicit, and it's up to
 you to treat it safely.
 @end defmac
 
+@defun c-pointer-diff handle-a handle-b
+@c MOD gauche.native-type
+Returns a difference of two pointer handles.
+Both @var{handle-a} and @var{handle-b} must be pointer-like
+handles, and after trivial conversion (``array of X'' to ``pointer to X''),
+their types must be the same.  The difference is measured
+by the size of pointee type, just like C.
+
+@example
+(define p0 (make-c-array-handle <int32> 10))
+(define p1 (native& p0 5))
+
+(c-pointer-diff p1 p0)  @result{} 5
+
+(c-pointer-diff (cast-handle 'void* p1)
+                (cast-handle 'void* p0)) @result{} 20
+@end example
+@end defun
+
 @defun c-pointer-compare handle-a handle-b
 @c MOD gauche.native-type
 Both @var{handle-a} and @var{handle-b} must be pointer-like
@@ -17337,9 +17538,11 @@ the given size is greater than its length.
 @end table
 
 @code{c-char*->string} copies the content of @var{handle} to Gauche-managed
-memory, while @code{c-char*->string/string} makes returned string directly
+memory, while @code{c-char*->string/shared} makes returned string directly
 refers to the memory of @var{handle}.  The latter should be used only if
 you know @var{handle}'s memory is managed by Gauche.
+
+If @var{handle} is a null pointer, @code{#f} is returned.
 @end defun
 
 @defun string->c-char*! handle string
