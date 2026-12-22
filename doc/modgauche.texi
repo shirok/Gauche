@@ -17185,19 +17185,6 @@ You can use a generic setter to modify the value in the pointed location.
 the pointer.
 @end defun
 
-@defun native-pointer+ handle offset
-@c MOD gauche.native-type
-This corresponds to C pointer addition.  The @var{handle} argument
-must be a native handle of type @code{<c-pointer-type>} and @var{offset}
-must be a fixnum.  Returns a new c-pointer handle of the same pointer
-type, that points to @var{offset} elements away from @var{handle}.
-
-The offset is in the unit of pointee type, just like C pointer
-arithmetics.  If @var{handle} has region info, boundary check
-is performed and an error is signaled if the computation falls
-outside of valid region.
-@end defun
-
 @defun native-aref handle index index2 @dots{}
 @c MOD gauche.native-type
 Array reference.  @var{handle} must be a c-array handle or c-pointer
@@ -17330,6 +17317,20 @@ by the size of pointee type, just like C.
                 (cast-handle 'void* p0)) @result{} 20
 @end example
 @end defun
+
+@defun c-pointer-add handle offset
+@c MOD gauche.native-type
+This corresponds to C pointer addition.  The @var{handle} argument
+must be a native handle of type @code{<c-pointer-type>} and @var{offset}
+must be a fixnum.  Returns a new c-pointer handle of the same pointer
+type, that points to @var{offset} elements away from @var{handle}.
+
+The offset is in the unit of pointee type, just like C pointer
+arithmetics.  If @var{handle} has region info, boundary check
+is performed and an error is signaled if the computation falls
+outside of valid region.
+@end defun
+
 
 @defun c-pointer-compare handle-a handle-b
 @c MOD gauche.native-type

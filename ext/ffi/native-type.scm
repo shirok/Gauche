@@ -90,7 +90,6 @@
           native-handle-type
           native-handle-owner
           native-handle-belongs?
-          native-pointer+
           native*
           native-aref
           native.
@@ -121,6 +120,7 @@
           copy-handle-memory!
 
           c-pointer-diff
+          c-pointer-add
           c-pointer-compare
           c-pointer=?
           c-pointer<?
@@ -1259,14 +1259,18 @@
     (return (/ (- p1 p2) size))))
 
 (define (c-pointer-diff handle1 handle2)
-  (assume handle1 <native-handle>)
-  (assume handle2 <native-handle>)
+  (assume-type handle1 <native-handle>)
+  (assume-type handle2 <native-handle>)
   (let* ([t1 (%c-pointer-equiv-type (native-handle-type handle1))]
          [t2 (%c-pointer-equiv-type (native-handle-type handle2))])
     (unless (equal? t1 t2)
       (errorf "Cannot take diff of handles of different pointer types: ~s ~s"
               handle1 handle2))
     (%c-pointer-diff handle1 handle2 (c-pointer-type-pointee t1))))
+
+(define (c-pointer-add handle offset)
+  (assume handle c-pointer-handle?)
+  (native& (native-aref handle offset)))
 
 ;;;
 ;;; Low-level accessor/modifier
@@ -1631,7 +1635,7 @@
 
 ;; handle can be c-pointer handle or c-array handle.  For the latter, it is
 ;; cast to the pointer handle, like C.
-(define (native-pointer+ handle element-offset)
+(define (c-pointer-add handle element-offset)
   (assume-type handle <native-handle>)
   (let1 t (~ handle'type)
     (etypecase t
@@ -1647,7 +1651,7 @@
               [pt (if (length=? dims 1)
                     (make-c-pointer-type et)
                     (make-c-pointer-type (make-c-array-type et (cdr dims))))])
-         (native-pointer+ (cast-handle pt handle) element-offset))])))
+         (c-pointer-add (cast-handle pt handle) element-offset))])))
 
 ;;;
 ;;; Convenience converters

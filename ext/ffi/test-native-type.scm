@@ -281,85 +281,7 @@
   )
 
 ;;;---------------------------------------------------
-(test-section "pointer arithmetic")
-
-(let ([h (make-native-handle 'char* "abcde")])
-  (test* "native-pointer+ (char*)" #\c
-         (native* (native-pointer+ h 2)))
-  (test* "native-pointer+ (char*)" (test-error <error> #/Offset out of range/)
-         (native* (native-pointer+ h 10)))
-  (test* "native-pointer+ (char*)" (test-error <error> #/Offset out of range/)
-         (native* (native-pointer+ h -2)))
-  (test* "native-pointer+ (char*)" #\b
-         (native* (native-pointer+ (native-pointer+ h 4) -3)))
-  )
-
-
-(let ([h (make-native-handle 'void* (make-u8vector 16))])
-  (test* "native-pointer+ (void*)"
-         '#u8(0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1)
-         (begin
-           (set! (native* (cast-handle 'int64_t* (native-pointer+ h 8)))
-                 #x01010101_01010101)
-           (native-handle-owner h))))
-
-(let ([h (make-native-handle 'int32_t* #s32(0 -10 -20 -30))])
-  (test* "native-pointer+ (int32_t*)" -20
-         (native* (native-pointer+ h 2)))
-  (test* "native-pointer+ (int32_t)" (test-error <error> #/Offset out of range/)
-         (native* (native-pointer+ h 5)))
-  (test* "native-pointer+ (int32_t)" (test-error <error> #/Offset out of range/)
-         (native* (native-pointer+ h -1)))
-  (test* "native-pointer+ (int32_t)" -10
-         (native* (native-pointer+ (native-pointer+ h 3) -2)))
-  (test* "native-pointer+ (past-end pointer)" #t
-         (native-handle-belongs? h (native-pointer+ h 4)))
-  (test* "native-pointer+ (past-end pointer)" (test-error <error> #/Past-end pointer cannot/)
-         (native* (native-pointer+ h 4)))
-  )
-
-(let ([h (make-c-array-handle <int32> '(4) #s32(10 20 30 40))])
-  (test* "native-pointer+ (int[] auto-cast to int*)" #t
-         (c-pointer-handle? (native-pointer+ h 0)))
-  (test* "native-pointer+ (int[] auto-cast to int*) pointee" #t
-         (equal? <int32>
-                 (c-pointer-type-pointee
-                  (native-handle-type (native-pointer+ h 0)))))
-  (test* "native-pointer+ (int[] auto-cast to int*) deref" 30
-         (native* (native-pointer+ h 2)))
-  (test* "native-pointer+ (int[] auto-cast to int*) past-end" #t
-         (native-handle-belongs? h (native-pointer+ h 4)))
-  (test* "native-pointer+ (int[] auto-cast int*) past-end deref"
-         (test-error <error> #/Past-end pointer cannot/)
-         (native* (native-pointer+ h 4)))
-  (test* "native-pointer+ (int[] auto-cast to int*) out of range"
-         (test-error <error> #/Offset out of range/)
-         (native* (native-pointer+ h 5)))
-  )
-
-(let ([h (make-c-array-handle <int32> '(3 2) #s32(10 20 30 40 50 60))])
-  (test* "native-pointer+ (int[][2] auto-cast to (int[2])*)" #t
-         (c-pointer-handle? (native-pointer+ h 0)))
-  (test* "native-pointer+ (int[][2] auto-cast to (int[2])*) pointee" '(2)
-         (c-array-type-dimensions
-          (c-pointer-type-pointee
-           (native-handle-type (native-pointer+ h 0)))))
-  (test* "native-pointer+ (int[][2] auto-cast to (int[2])*) deref row 0" '(10 20)
-         (let1 row (native* (native-pointer+ h 0))
-           (list (native-aref row 0) (native-aref row 1))))
-  (test* "native-pointer+ (int[][2] auto-cast to (int[2])*) deref row 1" '(30 40)
-         (let1 row (native* (native-pointer+ h 1))
-           (list (native-aref row 0) (native-aref row 1))))
-  (test* "native-pointer+ (int[][2] auto-cast to (int[2])*) deref row 2" '(50 60)
-         (let1 row (native* (native-pointer+ (native-pointer+ h 3) -1))
-           (list (native-aref row 0) (native-aref row 1))))
-  (test* "native-pointer+ (int[][2] auto-cast to (int[2])*) past-end" #t
-         (native-handle-belongs? h (native-pointer+ h 3)))
-  )
-
-;;;---------------------------------------------------
 (test-section "arrays")
-
 
 (let ([data (u8vector-copy *fobject-storage*)]
       [int8a (make-c-array-type <int8> '(* 4 2))]
@@ -1074,7 +996,7 @@
            (native* h))
     (test* "incomplete struct pointer arithmetic"
            (test-error <error> #/Incomplete/)
-           (native-pointer+ h 1)))
+           (c-pointer-add h 1)))
 
   ;; self-referential struct
   (test* "complete struct" node
@@ -1271,13 +1193,13 @@
 (let* ([v (make-u8vector 6 #xff)]
        [h (make-native-handle 'char* v)])
   (test* "string->c-char*! with adjusted pointer" '#u8(255 255 65 66 67 0)
-         (begin (string->c-char*! (native-pointer+ h 2) "ABC") v))
+         (begin (string->c-char*! (c-pointer-add h 2) "ABC") v))
   (test* "string->c-char*! with adjusted pointer (overflow)"
          (test-error <error> #/room for 4 octets/)
-         (string->c-char*! (native-pointer+ h 2) "ABCD"))
+         (string->c-char*! (c-pointer-add h 2) "ABCD"))
   (test* "string->c-char*! into past-end pointer"
          (test-error <error> #/room for 0 octets/)
-         (string->c-char*! (native-pointer+ h 6) "")))
+         (string->c-char*! (c-pointer-add h 6) "")))
 
 ;;;----------------------------------------------------------
 (test-section "enums")
@@ -2001,37 +1923,9 @@
          (copy-handle-memory! nullh h)))
 
 ;;;----------------------------------------------------------
-(test-section "pointer arithmetic & comparison")
+(test-section "pointer comparison")
 
 (define (sign x) (cond [(< x 0) -1] [(> x 0) 1] [else 0]))
-
-(let* ([p0  (make-c-array-handle <int> 10)]
-       [p1  (native& p0 5)]
-       [p2  (native& p0 7)])
-  (test* "c-pointer-diff int[]" 5
-         (c-pointer-diff p1 p0))
-  (test* "c-pointer-diff int[]" -5
-         (c-pointer-diff p0 p1))
-  (test* "c-pointer-diff int[]" 2
-         (c-pointer-diff p2 p1))
-  (test* "c-pointer-diff int[]" -2
-         (c-pointer-diff p1 p2))
-  (test* "c-pointer-diff int[]" 0
-         (c-pointer-diff p0 p0))
-  (test* "c-pointer-diff int[]" 0
-         (c-pointer-diff p1 p1))
-  (test* "c-pointer-diff void*" (* 5 (~ <int>'size))
-         (c-pointer-diff (cast-handle 'void* p1) (cast-handle 'void* p0)))
-  )
-
-(let* ()
-  (test* "c-pointer-diff error" (test-error <error> #/Cannot take diff of/)
-         (c-pointer-diff (make-c-array-handle <int> 1)
-                         (make-c-array-handle <c-char> 1)))
-  (test* "c-pointer-diff error" (test-error <error> #/type is supposed to be/)
-         (c-pointer-diff (make-native-handle (native-type '(.struct (x::int))))
-                         (make-native-handle (native-type '(.struct (x::int))))))
-  )
 
 (let* ([data  (make-u8vector 32 0)]
        [int*  (make-c-pointer-type <int>)]
@@ -2076,6 +1970,118 @@
   (test* "c-pointer>=? higher >= lower" #t (c-pointer>=? p8 p0))
   (test* "c-pointer>=? same"            #t (c-pointer>=? p0 p0b))
   (test* "c-pointer>=? lower >= higher" #f (c-pointer>=? p0 p8)))
+
+;;;---------------------------------------------------
+(test-section "pointer arithmetic")
+
+(let ([h (make-native-handle 'char* "abcde")])
+  (test* "c-pointer-add (char*)" #\c
+         (native* (c-pointer-add h 2)))
+  (test* "c-pointer-add (char*)" (test-error <error> #/Offset out of range/)
+         (native* (c-pointer-add h 10)))
+  (test* "c-pointer-add (char*)" (test-error <error> #/Offset out of range/)
+         (native* (c-pointer-add h -2)))
+  (test* "c-pointer-add (char*)" #\b
+         (native* (c-pointer-add (c-pointer-add h 4) -3)))
+  )
+
+
+(let ([h (make-native-handle 'void* (make-u8vector 16))])
+  (test* "c-pointer-add (void*)"
+         '#u8(0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1)
+         (begin
+           (set! (native* (cast-handle 'int64_t* (c-pointer-add h 8)))
+                 #x01010101_01010101)
+           (native-handle-owner h))))
+
+(let ([h (make-native-handle 'int32_t* #s32(0 -10 -20 -30))])
+  (test* "c-pointer-add (int32_t*)" -20
+         (native* (c-pointer-add h 2)))
+  (test* "c-pointer-add (int32_t)" (test-error <error> #/Offset out of range/)
+         (native* (c-pointer-add h 5)))
+  (test* "c-pointer-add (int32_t)" (test-error <error> #/Offset out of range/)
+         (native* (c-pointer-add h -1)))
+  (test* "c-pointer-add (int32_t)" -10
+         (native* (c-pointer-add (c-pointer-add h 3) -2)))
+  (test* "c-pointer-add (past-end pointer)" #t
+         (native-handle-belongs? h (c-pointer-add h 4)))
+  (test* "c-pointer-add (past-end pointer)" (test-error <error> #/Past-end pointer cannot/)
+         (native* (c-pointer-add h 4)))
+  )
+
+(let ([h (make-c-array-handle <int32> '(4) #s32(10 20 30 40))])
+  (test* "c-pointer-add (int[] auto-cast to int*)" #t
+         (c-pointer-handle? (c-pointer-add h 0)))
+  (test* "c-pointer-add (int[] auto-cast to int*) pointee" #t
+         (equal? <int32>
+                 (c-pointer-type-pointee
+                  (native-handle-type (c-pointer-add h 0)))))
+  (test* "c-pointer-add (int[] auto-cast to int*) deref" 30
+         (native* (c-pointer-add h 2)))
+  (test* "c-pointer-add (int[] auto-cast to int*) past-end" #t
+         (native-handle-belongs? h (c-pointer-add h 4)))
+  (test* "c-pointer-add (int[] auto-cast int*) past-end deref"
+         (test-error <error> #/Past-end pointer cannot/)
+         (native* (c-pointer-add h 4)))
+  (test* "c-pointer-add (int[] auto-cast to int*) out of range"
+         (test-error <error> #/Offset out of range/)
+         (native* (c-pointer-add h 5)))
+  )
+
+(let ([h (make-c-array-handle <int32> '(3 2) #s32(10 20 30 40 50 60))])
+  (test* "c-pointer-add (int[][2] auto-cast to (int[2])*)" #t
+         (c-pointer-handle? (c-pointer-add h 0)))
+  (test* "c-pointer-add (int[][2] auto-cast to (int[2])*) pointee" '(2)
+         (c-array-type-dimensions
+          (c-pointer-type-pointee
+           (native-handle-type (c-pointer-add h 0)))))
+  (test* "c-pointer-add (int[][2] auto-cast to (int[2])*) deref row 0" '(10 20)
+         (let1 row (native* (c-pointer-add h 0))
+           (list (native-aref row 0) (native-aref row 1))))
+  (test* "c-pointer-add (int[][2] auto-cast to (int[2])*) deref row 1" '(30 40)
+         (let1 row (native* (c-pointer-add h 1))
+           (list (native-aref row 0) (native-aref row 1))))
+  (test* "c-pointer-add (int[][2] auto-cast to (int[2])*) deref row 2" '(50 60)
+         (let1 row (native* (c-pointer-add (c-pointer-add h 3) -1))
+           (list (native-aref row 0) (native-aref row 1))))
+  (test* "c-pointer-add (int[][2] auto-cast to (int[2])*) past-end" #t
+         (native-handle-belongs? h (c-pointer-add h 3)))
+  )
+
+(let* ([p0  (make-c-array-handle <int> 10)]
+       [p1  (native& p0 5)]
+       [p2  (native& p0 7)])
+  (test* "c-pointer-diff int[]" 5
+         (c-pointer-diff p1 p0))
+  (test* "c-pointer-diff int[]" -5
+         (c-pointer-diff p0 p1))
+  (test* "c-pointer-diff int[]" 2
+         (c-pointer-diff p2 p1))
+  (test* "c-pointer-diff int[]" -2
+         (c-pointer-diff p1 p2))
+  (test* "c-pointer-diff int[]" 0
+         (c-pointer-diff p0 p0))
+  (test* "c-pointer-diff int[]" 0
+         (c-pointer-diff p1 p1))
+  (test* "c-pointer-diff void*" (* 5 (~ <int>'size))
+         (c-pointer-diff (cast-handle 'void* p1) (cast-handle 'void* p0)))
+  )
+
+(let* ()
+  (test* "c-pointer-diff error" (test-error <error> #/Cannot take diff of/)
+         (c-pointer-diff (make-c-array-handle <int> 1)
+                         (make-c-array-handle <c-char> 1)))
+  (test* "c-pointer-diff error" (test-error <error> #/type is supposed to be/)
+         (c-pointer-diff (make-native-handle (native-type '(.struct (x::int))))
+                         (make-native-handle (native-type '(.struct (x::int))))))
+  )
+
+(let* ([p0  (make-c-array-handle <int> 10)]
+       [p1  (native& p0 5)])
+  (test* "c-pointer-add (0)" p0 (c-pointer-add p0 0) c-pointer=?)
+  (test* "c-pointer-add (5)" p1 (c-pointer-add p0 5) c-pointer=?)
+  (test* "c-pointe-radd (-5)" p0 (c-pointer-add p1 -5) c-pointer=?))
+
 
 ;;;----------------------------------------------------------
 (test-section "memwise comparison")
