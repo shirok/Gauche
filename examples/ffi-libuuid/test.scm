@@ -31,8 +31,8 @@
          [start-index (string-size "uuid={")]
          [end-index (+ start-index (string-size uuid-s))]
          [h (make-native-handle (native-type 'char*) s)]
-         [start-handle (native-pointer+ h start-index)]
-         [end-handle (native-pointer+ h end-index)])
+         [start-handle (c-pointer-add h start-index)]
+         [end-handle (c-pointer-add h end-index)])
     (test* "uuid-parse-range" (list 0 uuid-u)
            (let* ([m (make-empty-uuid)]
                   [r (uuid-parse-range start-handle end-handle m)])

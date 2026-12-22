@@ -10771,12 +10771,14 @@ If the C function retains a reference to the object, you need to keep
 a Scheme-side reference for as long as the C function uses it.
 If the C function ``owns'' the passed object, that is, it is responsible
 for freeing the memory, you need to create
-a handle with system-allocated memory using @code{string->c-char*} etc.
+a handle with system-allocated memory using @code{native-alloc}
+(@pxref{FFI support procedures}).  There are convenience conversion procedures
+that can take alternative allocator, e.g. @code{string->c-char*}
 (@pxref{C data converters}).
 
 @subsubheading Handling pointers
 
-You can't avoid dealing with pointers when you interface with C.
+You can't get away from pointers when you interface with C.
 Native handles are the way to go.  Let's see how we interface with
 @code{strtol}.
 
@@ -10836,7 +10838,9 @@ a wrapper function @code{strtol} around it.
 
 The advantage of using a native handle instead of @code{<c-string>} is
 that you can take the pointer difference between @code{iptr} and
-@code{(native-aref rptr 0)}, if necessary.  If you use @code{<c-string>},
+@code{(native-aref rptr 0)} with @code{c-pointer-diff}, if necessary
+(@pxref{Native handles}).
+If you use @code{<c-string>},
 the extraction of the internal pointer is implicit and you can't compare
 the output value in @code{rptr} against the input pointer.
 
