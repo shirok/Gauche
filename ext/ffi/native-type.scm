@@ -97,6 +97,7 @@
 
           make-native-handle
           make-c-array-handle
+          make-c-struct-handle
           null-pointer-handle
           null-pointer-handle?
 
@@ -954,6 +955,21 @@
   (make-native-handle (make-c-array-type (native-type element-type-or-signature)
                                          dims)
                       init offset))
+
+(define (make-c-struct-handle type-or-signature . initargs)
+  (define type (native-type type-or-signature))
+  (assume-type type <c-struct-type>)
+  (rlet1 s (make-native-handle type)
+    (let loop ([xs initargs])
+      (cond [(null? xs)]
+            [(null? (cdr xs)) (error "initargs list not even" initargs)]
+            [else
+             (let ([selector (car xs)]
+                   [value (cadr xs)])
+               (unless (symbol? selector)
+                 (error "initargs selector is not a symbol" selector))
+               (set! (native. s selector) value))
+             (loop (cddr xs))]))))
 
 ;; The handle pointing into a region originally pointed
 (define-cproc make-internal-handle (base::<native-handle>

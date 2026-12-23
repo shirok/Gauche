@@ -153,6 +153,13 @@
                                  (null-pointer-handle int16*)))
   )
 
+(let* ([s (make-c-struct-handle '(.struct (a::int
+                                           b::c-string
+                                           c::(complex double)))
+                                'a 57 'b "foo" 'c 1.0+2.0i)])
+  (test* "make-c-stuct-handle" '(57 "foo" 1.0+2.0i)
+         (list (native. s 'a) (native. s 'b) (native. s 'c))))
+
 ;;;---------------------------------------------------
 (test-section "pointer dereference")
 
