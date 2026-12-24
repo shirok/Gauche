@@ -1397,10 +1397,21 @@
                  dst-offset actual-size dst))
     (memcpy dst-ptr src-ptr actual-size)))
 
-(define (%handle-ref type handle offset)
-  (if (c-aggregate-type? type)
-    (make-internal-handle handle offset type)
-    (%pref type handle offset)))
+;; SELECTOR is a field name, a list of indices, or #f for the pointee.
+;; It is only used in the error message.
+(define (%handle-ref type handle offset selector)
+  (cond
+   [(c-aggregate-type? type) (make-internal-handle handle offset type)]
+   [(eq? type <c-string>)
+    ;; <c-string> can't represent NULL.  We read it as <c-string?>, so that
+    ;; we can tell which value is NULL.
+    (or (%pref <c-string?> handle offset)
+        (errorf "~a of type ~a is NULL (use c-string? if NULL is valid): ~s"
+                (cond [(symbol? selector) (format "Field ~s" selector)]
+                      [(pair? selector) (format "Element ~s" selector)]
+                      [else "Pointee"])
+                (~ type'name) handle))]
+   [else (%pref type handle offset)]))
 
 (define (%handle-set! type handle offset val)
   (cond
@@ -1511,7 +1522,7 @@
       ;; the same ptr handle with reference-to-aggregate type.
       (if (c-aggregate-type? pt)
         (%cast-handle pt handle 0)
-        (%pref (~ t'pointee-type) handle 0)))))
+        (%handle-ref pt handle 0 #f)))))
 
 (define (%native*-set! handle type val)
   (assume-type handle <native-handle>)
@@ -1533,9 +1544,9 @@
          [offset (native-type-offset t indices)])
     (etypecase t
       [<c-array-type>
-       (%handle-ref (%array-dereference-type t indices) handle offset)]
+       (%handle-ref (%array-dereference-type t indices) handle offset indices)]
       [<c-pointer-type>
-       (%handle-ref (~ t 'pointee-type) handle offset)])))
+       (%handle-ref (~ t 'pointee-type) handle offset indices)])))
 
 (define (%native-aref-set! handle indices val)
   (assume-type handle <native-handle>)
@@ -1568,14 +1579,14 @@
           (let* ([field (c-struct-field t slot)]
                  [ctype (cadr field)]
                  [offset (caddr field)])
-            (%handle-ref ctype handle offset))]
+            (%handle-ref ctype handle offset slot))]
          [<c-pointer-type>
           (let* ([pt (~ t'pointee-type)])
             (unless (of-type? pt (</> <c-struct-type> <c-union-type>)) (bad))
             (let* ([field (c-struct-field pt slot)]
                    [ctype (cadr field)]
                    [offset (caddr field)])
-              (%handle-ref ctype handle offset)))]
+              (%handle-ref ctype handle offset slot)))]
          [else (bad)]))]
     [(handle slot . more-slots)
      (apply native. (native. handle slot) more-slots)]))
