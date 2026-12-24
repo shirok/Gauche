@@ -1,3 +1,10 @@
+2026-12-23  Shiro Kawai  <shiro@acm.org>
+
+	* ext/ffi/native-type.scm (c-memwise-compare): Use type's size instead
+	  of region info.  Region info is the memory region containing the
+	  pointed aggregate, which does not necessarily concides with the
+	  concerned data.  Also we can now compare memories without region info.
+
 2026-12-22  Shiro Kawai  <shiro@acm.org>
 
 	* ext/ffi/native-type.scm (make-c-struct-handle): Added.

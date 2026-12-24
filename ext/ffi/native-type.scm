@@ -1210,6 +1210,8 @@
 ;;   - First the sizes are compared. If they differ, that's the result.
 ;;   - If the sizes are the same, contents are compared bytewise.
 ;; Two types may differ.
+;; The size is taken from the handle's type (the minimum size if the type
+;; is unbounded).
 (define-cproc c-memwise-compare (a::<native-handle> b::<native-handle>)
   ::<fixnum>
   (unless (or (SCM_C_ARRAY_TYPE_P (-> a type))
@@ -1220,8 +1222,8 @@
               (SCM_C_STRUCT_TYPE_P (-> b type))
               (SCM_C_UNION_TYPE_P (-> b type)))
     (Scm_Error "c-array, c-struct, or c-union handle expected, but got: %S" b))
-  (let* ([a-size::ptrdiff_t (- (-> a region-max) (-> a region-min))]
-         [b-size::ptrdiff_t (- (-> b region-max) (-> b region-min))])
+  (let* ([a-size::size_t (-> a type size)]
+         [b-size::size_t (-> b type size)])
     (cond [(< a-size b-size) (return -1)]
           [(> a-size b-size) (return 1)]
           [else (let* ([r::int (memcmp (-> a ptr) (-> b ptr) a-size)])

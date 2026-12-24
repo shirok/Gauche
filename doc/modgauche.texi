@@ -17362,7 +17362,8 @@ or @code{1}, depending on whether @var{handle-a} is smaller,
 the same, or @code{handle-a} is greater.  The actual types
 of two handles may differ.
 
-First, the sizes are compared.  If they differ, that's the result.
+First, the sizes of the pointed region (based on the type of the handles)
+are compared. If they differ, that's the result.
 If the sizes are the same, contents are compared bytewise.
 This is the same as how @code{bytevector-comparator} compares
 two bytevectors (@pxref{Predefined comparators}).

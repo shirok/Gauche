@@ -2114,6 +2114,31 @@
   (test* "c-memwise-compare union same content"  0 (c-memwise-compare ua (make-native-handle u1 (u8vector-copy same))))
   (test* "c-memwise-compare array same content"  0 (c-memwise-compare aa aa2))
   (test* "c-memwise-compare array different content" -1 (sign (c-memwise-compare ab aa)))
+  ;; Size comes from the type, not from the (larger) backing region
+  (let* ([buf (u8vector 0 0 7 7 7 7 7 9 9)]
+         [h1 (make-native-handle int8a buf 2)]
+         [h2 (make-native-handle int8a (u8vector 7 7 7 7 7 0 0 0))])
+    (test* "c-memwise-compare with offset into larger storage" 0
+           (c-memwise-compare h1 aa))
+    (test* "c-memwise-compare ignores bytes beyond type size" 0
+           (c-memwise-compare h1 h2))
+    (test* "c-memwise-compare different sizes" -1
+           (sign (c-memwise-compare
+                  (make-native-handle (make-c-array-type <int8> '(3)) buf 2)
+                  h1))))
+  ;; Unbounded type without region info; uses the minimum size of the type
+  (let* ([fs (make-c-struct-type 'fs `((a ,<int8>) (b ,<uint32>)
+                                      (c ,(make-c-array-type <int8> '(*)))))]
+         [mk (with-module gauche.native-type %make-type-bounded-handle)]
+         [h1 (mk fs sa)]
+         [h2 (mk fs sa2)]
+         [h3 (mk fs sb)])
+    (test* "c-memwise-compare unbounded, no region, same" 0
+           (c-memwise-compare h1 h2))
+    (test* "c-memwise-compare unbounded, no region, different" 1
+           (sign (c-memwise-compare h1 h3)))
+    (test* "c-memwise-compare unbounded vs bounded of the same min size" 0
+           (c-memwise-compare h1 sa2)))
   ;; error on pointer handle
   (let ([ph (make-native-handle (make-c-pointer-type <int>) same)])
     (test* "c-memwise-compare error on pointer" (test-error)
