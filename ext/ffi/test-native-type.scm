@@ -1533,6 +1533,54 @@
                                (native-type '(.array char (16)))
                                (make-u8vector 16)))))
 
+;; <c-string> isn't nullable.  The error message should tell what is NULL.
+(let ([s (make-native-handle '(.struct (a::c-string
+                                        b::c-string?
+                                        in::(.struct (c::c-string)))))]
+      [u (make-native-handle '(.union (a::c-string b::intptr_t)))]
+      [a (make-native-handle '(.array c-string (2 2)))]
+      [p (make-native-handle 'c-string*)]
+      [pp (make-native-handle 'c-string**)])
+  (define-syntax test-null
+    (syntax-rules ()
+      [(_ name rx expr)
+       (test* #"NULL c-string, ~name" (test-error <error> rx) expr)]))
+
+  (test-null "struct field" #/^Field a of type <c-string> is NULL/
+             (native. s 'a))
+  (test-null "field via pointer" #/^Field a of type <c-string> is NULL/
+             (native. (native& s) 'a))
+  (test-null "nested struct field" #/^Field c of type <c-string> is NULL/
+             (native. s 'in 'c))
+  (test-null "union field" #/^Field a of type <c-string> is NULL/
+             (native. u 'a))
+  (test-null "array element" #/^Element \(1 0\) of type <c-string> is NULL/
+             (native-aref a 1 0))
+  (test-null "pointer with index" #/^Element \(0\) of type <c-string> is NULL/
+             (native-aref p 0))
+  (test-null "pointer dereference" #/^Pointee of type <c-string> is NULL/
+             (native* p))
+  (test-null "pointer to pointer" #/^Pointee of type <c-string> is NULL/
+             (begin
+               (set! (native* pp) p)
+               (native* (native* pp))))
+  ;; This one is about the handle, not the value it points to.
+  (test-null "null pointer handle" #/^Attempt to .* NULL pointer/
+             (native* (null-pointer-handle (native-type 'c-string*))))
+
+  (test* "NULL c-string?" #f (native. s 'b))
+  (test* "NULL c-string, after setting values" '("a" "c" "10" "p")
+         (begin
+           (set! (native. s 'a) "a")
+           (set! (native. s 'in 'c) "c")
+           (set! (native-aref a 1 0) "10")
+           (set! (native* p) "p")
+           (list (native. s 'a) (native. s 'in 'c)
+                 (native-aref a 1 0) (native* p))))
+  (test* "c-string can't be set to #f"
+         (test-error <error> #/^Invalid object to set .*<c-string>/)
+         (set! (native. s 'a) #f)))
+
 ;;;----------------------------------------------------------
 (test-section "type size bounded flag")
 
