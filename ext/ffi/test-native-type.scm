@@ -1518,6 +1518,16 @@
 
 (test* "null pointer dereference" (test-error <error> #/NULL pointer/)
        (native* (null-pointer-handle (make-c-pointer-type <int>))))
+(let ()
+  (define (test-null-deref sig)
+    (test* #"null pointer dereference, ~sig" (test-error <error> #/NULL pointer/)
+           (native* (null-pointer-handle
+                     (make-c-pointer-type (native-type sig))))))
+  (test-null-deref '(.struct (a::int b::int)))
+  (test-null-deref '(.union (a::int b::double)))
+  (test-null-deref '(.array int (3)))
+  (test-null-deref '(.array int (*)))
+  (test-null-deref 'int*))
 
 (test* "null pointer constructor check" (test-error <error> #/Invalid type for/)
        (null-pointer-handle (native-type '(.struct (a::int b::int)))))

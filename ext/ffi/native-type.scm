@@ -1512,9 +1512,11 @@
   (assume-type handle <native-handle>)
   (let1 t (%handle-type handle type)
     (assume-type t <c-pointer-type>
-      "Attempt to dereferencing non-pointer type:" (cons handle t))
+      "Attempt to dereference non-pointer type:" (cons handle t))
     (let1 pt (~ t'pointee-type)
       (%check-complete-type pt "a pointee")
+      (when (null-pointer-handle? handle)
+        (error "Attempt to dereference NULL pointer:" handle))
       ;; NB: We 'shortcut' pointer-to-aggregate handles; both
       ;; pointer-to-aggregaete and reference-to-aggregate handles have
       ;; ptr point to the aggregate, and only the type differs.

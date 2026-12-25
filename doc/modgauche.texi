@@ -17180,6 +17180,7 @@ Pointer dereference.  @var{handle} must be a c-pointer handle.
 Returns the pointed value @emph{boxed} as a Scheme object.
 if the pointed value is an object of c-pointer or c-aggregate types,
 a native handle representing that object is returned.
+An error is thrown if @var{handle} is a NULL pointer.
 @end defun
 
 @defun (setter native*) handle val
