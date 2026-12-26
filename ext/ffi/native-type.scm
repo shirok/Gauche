@@ -1301,8 +1301,8 @@
   (let* ([p::void* (+ (-> handle ptr) offset)]
          [c-ref::(.function (t::ScmNativeType* p::void*)::ScmObj *)
                  (-> element-type c-ref)])
-    (when (== p NULL)
-      (Scm_Error "Attempt to derefernce NULL pointer: %S" handle))
+    (when (or (== (-> handle ptr) NULL) (== p NULL))
+      (Scm_Error "Attempt to dereference NULL pointer: %S" handle))
     (when (== c-ref NULL)
       (Scm_Error "Cannot dereference type %S" element-type))
     (when (and (!= (-> handle region-max) NULL)
@@ -1331,6 +1331,8 @@
                      (-> element-type c-of-type)]
          [c-set::(.function (t::ScmNativeType*  p::void* v::ScmObj)::void *)
                  (-> element-type c-set)])
+    (when (or (== (-> handle ptr) NULL) (== p NULL))
+      (Scm_Error "Attempt to set via NULL pointer: %S" handle))
     (unless (c-of-type element-type val)
       (Scm_Error "Invalid object to set to %S (%S): %S"
                  handle element-type val))
@@ -1401,7 +1403,11 @@
 ;; It is only used in the error message.
 (define (%handle-ref type handle offset selector)
   (cond
-   [(c-aggregate-type? type) (make-internal-handle handle offset type)]
+   [(c-aggregate-type? type)
+    ;; This doesn't access the memory, so we need to reject NULL explicitly.
+    (when (null-pointer-handle? handle)
+      (error "Attempt to dereference NULL pointer:" handle))
+    (make-internal-handle handle offset type)]
    [(eq? type <c-string>)
     ;; <c-string> can't represent NULL.  We read it as <c-string?>, so that
     ;; we can tell which value is NULL.

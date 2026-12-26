@@ -1529,6 +1529,36 @@
   (test-null-deref '(.array int (*)))
   (test-null-deref 'int*))
 
+;; Access via NULL pointer with zero and nonzero offset
+(let* ([in (native-type '(.struct (x::int y::int)))]
+       [st (native-type `(.struct (a::int b::int s::,in v::(.array int (2)))))]
+       [np (null-pointer-handle (make-c-pointer-type st))]
+       [ip (null-pointer-handle (native-type 'int*))]
+       [ap (null-pointer-handle (native-type '(.array int (2 3))))]
+       [in-val (make-native-handle in)])
+  (define-syntax test-null
+    (syntax-rules ()
+      [(_ expr) (test* #"NULL access ~'expr" (test-error <error> #/NULL pointer/)
+                       expr)]))
+  (test-null (native. np 'a))
+  (test-null (native. np 'b))
+  (test-null (native. np 's))
+  (test-null (native. np 's 'y))
+  (test-null (native. np 'v))
+  (test-null (native-aref ip 0))
+  (test-null (native-aref ip 1))
+  (test-null (native-aref ip -1))
+  (test-null (native-aref ap 1 1))
+  (test-null (native-aref ap 1))
+  (test-null (set! (native* ip) 1))
+  (test-null (set! (native. np 'a) 1))
+  (test-null (set! (native. np 'b) 1))
+  (test-null (set! (native. np 's) in-val))
+  (test-null (set! (native. np 's 'y) 1))
+  (test-null (set! (native-aref ip 0) 1))
+  (test-null (set! (native-aref ip 1) 1))
+  (test-null (set! (native-aref ap 1 1) 1)))
+
 (test* "null pointer constructor check" (test-error <error> #/Invalid type for/)
        (null-pointer-handle (native-type '(.struct (a::int b::int)))))
 
