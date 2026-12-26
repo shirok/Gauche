@@ -35,6 +35,7 @@
 
 (define-module gauche.ffi.ffiaux
   (export native-alloc
+          native-array-alloc
           native-free
 
           <FILE*>
@@ -45,6 +46,7 @@
 ;; Delay loading gauche.native-type to avoid built-time dependency
 (autoload gauche.native-type
           c-aggregate-type? make-c-pointer-type make-c-opaque-pointer-type
+          make-c-array-type
           native-type)
 
 (inline-stub
@@ -57,7 +59,8 @@
 ;;;
 
 (define-cproc %native-alloc (size::<fixnum> type::<native-type>)
-  (let* ([p::void* (malloc size)]
+  ;; NB: malloc(0) may return NULL on some platforms.
+  (let* ([p::void* (malloc (?: (== size 0) 1 size))]
          [attrs (SCM_LIST1 (Scm_Cons 'malloc '#t))])
     (when (== p NULL)
       (Scm_Error "malloc failed (size %ld\n)" size))
@@ -81,6 +84,27 @@
                   size-or-type
                   <void>))])
     (%native-alloc realsize ptype)))
+
+;; DIMENSIONS is a fixnum or a list of fixnums.  '*' is not allowed.
+;; If an element type is given, returns a pointer to the array.  If only
+;; an element size is given, returns void*.
+(define (native-array-alloc element-size-or-type dimensions)
+  (assume-type element-size-or-type (</> <fixnum> <native-type>))
+  (let1 dims (if (list? dimensions) dimensions (list dimensions))
+    (unless (and (pair? dims)
+                 (every (^d (and (fixnum? d) (>= d 0))) dims))
+      (error "Array dimensions must be a nonnegative fixnum or a nonempty list \
+              of nonnegative fixnums, but got:" dimensions))
+    (cond [(is-a? element-size-or-type <native-type>)
+           (unless (~ element-size-or-type'bounded?)
+             (error "Array element type must have a fixed size, but got:"
+                    element-size-or-type))
+           (native-alloc (make-c-array-type element-size-or-type dims))]
+          [(>= element-size-or-type 0)
+           (native-alloc (fold * element-size-or-type dims))]
+          [else
+           (error "Array element size must be nonnegative, but got:"
+                  element-size-or-type)])))
 
 (define-cproc native-free (handle::<native-handle>) ::<void>
   (unless (SCM_C_POINTER_TYPE_P (-> handle type))

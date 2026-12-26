@@ -1,5 +1,7 @@
 2026-12-25  Shiro Kawai  <shiro@acm.org>
 
+	* ext/ffi/ffi/ffiaux.scm (native-array-alloc): Added.
+	  (%native-alloc): Avoid calling malloc(0), which may return NULL.
 	* ext/ffi/native-type.scm (%pref, %pset!, %handle-ref):
 	  Add NULL checks.
 

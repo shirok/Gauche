@@ -97,6 +97,80 @@
                  (native-aref (native* h) 2))
            (native-free h))))
 
+(let ()
+  (define (alloc-type . args)
+    (let* ([h (apply native-array-alloc args)]
+           [t (~ h'type)])
+      (native-free h)
+      t))
+  (define (region-size . args)          ;in bytes
+    (let* ([h (apply native-array-alloc args)]
+           [p (cast-handle 'int8_t* h)])
+      (begin0 (find (^n (guard (e [else #t]) (c-pointer-add p (+ n 1)) #f))
+                    (iota 1000))
+        (native-free h))))
+
+  (test* "native-array-alloc type, single dimension" #t
+         (equal? (alloc-type <int32> 4) (native-type '((.array int32_t (4)) *))))
+  (test* "native-array-alloc type, list dimension" #t
+         (equal? (alloc-type <int32> '(4)) (native-type '((.array int32_t (4)) *))))
+  (test* "native-array-alloc type, multi dimensions" #t
+         (equal? (alloc-type <int32> '(2 3))
+                 (native-type '((.array int32_t (2 3)) *))))
+  (test* "native-array-alloc size" #t
+         (equal? (alloc-type 4 '(2 3)) (native-type 'void*)))
+  (test* "native-array-alloc region" '(16 24 24 7 0 0)
+         (list (region-size <int32> 4)
+               (region-size <int32> '(2 3))
+               (region-size 4 '(2 3))
+               (region-size 1 7)
+               (region-size <int32> 0)
+               (region-size 0 3))))
+
+(test* "native-array-alloc access" '((0 1 2) (10 11 12))
+       (let* ([h (native-array-alloc <int32> '(2 3))]
+              [a (native* h)])
+         (dotimes [i 2]
+           (dotimes [j 3]
+             (set! (native-aref a i j) (+ (* i 10) j))))
+         (begin0
+           (map (^i (map (^j (native-aref a i j)) (iota 3))) (iota 2))
+           (native-free h))))
+
+(test* "native-array-alloc of structs" '(1 2 3)
+       (let* ([st (native-type '(.struct (a::int b::double)))]
+              [h (native-array-alloc st 3)]
+              [a (native* h)])
+         (dotimes [i 3] (set! (native. (native-aref a i) 'a) (+ i 1)))
+         (begin0
+           (map (^i (native. (native-aref a i) 'a)) (iota 3))
+           (native-free h))))
+
+(test* "native-array-alloc of pointers" #t
+       (let* ([h (native-array-alloc (native-type 'int*) 2)]
+              [a (native* h)])
+         (set! (native-aref a 1) (null-pointer-handle (native-type 'int*)))
+         (begin0 (null-pointer-handle? (native-aref a 1))
+           (native-free h))))
+
+(dolist [dims '(* (*) (* 3) (3 *) () -1 (2 -1) (2 . 3) 1.0 #f)]
+  (test* #"native-array-alloc bad dimensions ~dims (type)"
+         (test-error <error> #/Array dimensions must be/)
+         (native-array-alloc <int> dims))
+  (test* #"native-array-alloc bad dimensions ~dims (size)"
+         (test-error <error> #/Array dimensions must be/)
+         (native-array-alloc 4 dims)))
+(test* "native-array-alloc negative element size"
+       (test-error <error> #/must be nonnegative/)
+       (native-array-alloc -4 2))
+(test* "native-array-alloc unbounded element"
+       (test-error <error> #/must have a fixed size/)
+       (native-array-alloc (native-type '(.array int (*))) 2))
+(test* "native-array-alloc size overflow (type)" (test-error)
+       (native-array-alloc <int> (list (greatest-fixnum) 2)))
+(test* "native-array-alloc size overflow (size)" (test-error)
+       (native-array-alloc 4 (list (greatest-fixnum) 2)))
+
 (test* "native-free twice"
        (test-error <error> #/already-freed/)
        (let1 h (native-alloc 8)

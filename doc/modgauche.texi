@@ -11481,7 +11481,6 @@ The @var{size-or-type} argument must be either a nonnegative exact integer
 that specifies the size of the memory to allocate in bytes,
 or a @code{<native-type>} object with a fixed size,
 in which case memory of the type's size is allocated.
-a pointer to that type.
 @c JP
 引数@var{size-or-type}は、確保するメモリのサイズをバイト数で指定する
 非負の正確な整数か、
@@ -11492,11 +11491,58 @@ a pointer to that type.
 @c EN
 If an integer size is given, the returned handle has the type @code{<void*>}.
 If a native type is given, the returned handle has the type of
+a pointer to that type.
 @c JP
 整数値でサイズが与えられた場合、返されるハンドルの型は@code{<void*>}です。
 ネイティブタイプが与えられた場合、
 返されるハンドルの型はその型へのポインタ型になります。
 @c COMMON
+@end defun
+
+@defun native-array-alloc element-size-or-type dimensions
+@c MOD gauche.ffi
+@c EN
+Like @code{native-alloc}, but allocates memory for an array.
+The memory must be freed in the same way.
+
+The @var{element-size-or-type} argument must be either a nonnegative exact
+integer that specifies the size of each element in bytes,
+or a @code{<native-type>} object with a fixed size of each element.
+
+The @var{dimensions} argument is a list of nonnegative fixnums,
+or a single nonnegative fixnum for a one-dimensional array.
+It is the same as @code{make-c-array-type}, except that you can't use
+@code{*} for the first dimension, since the size must be known.
+
+If a native type is given, the returned handle is a pointer to the array
+of that type; use @code{native*} to get the array itself.
+If an integer size is given, the returned handle has the type @code{<void*>}.
+@c JP
+@code{native-alloc}と似ていますが、配列のためのメモリを確保します。
+メモリの解放については@code{native-alloc}と同様です。
+
+引数@var{element-size-or-type}は、各要素のサイズをバイト数で指定する
+非負の正確な整数か、サイズの確定した@code{<native-type>}オブジェクトで
+なければなりません。
+
+引数@var{dimensions}は非負のfixnumのリストです。一次元配列の場合は
+単独の非負のfixnumでも構いません。
+@code{make-c-array-type}と同じですが、サイズが確定している必要があるため、
+最初の次元に@code{*}を使うことはできません。
+
+ネイティブタイプが与えられた場合、返されるハンドルはその型の配列への
+ポインタになります。配列そのものは@code{native*}で得られます。
+整数値でサイズが与えられた場合、返されるハンドルの型は@code{<void*>}です。
+@c COMMON
+
+@example
+(define p (native-array-alloc <int32> '(2 3)))
+
+(set! (native-aref (native* p) 1 2) 42)
+(native-aref (native* p) 1 2) @result{} 42
+
+(native-free p)
+@end example
 @end defun
 
 @defun native-free handle
