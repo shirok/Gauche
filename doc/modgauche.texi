@@ -10668,10 +10668,19 @@ Schemeの手続きと同じように呼び出せます。
 @subsection How to FFI
 @c NODE FFIの使い方
 
+@c EN
 @subsubheading Calling simple functions
+@c JP
+@subsubheading 簡単な関数を呼ぶ
+@c COMMON
 
+@c EN
 Let's look at a simple example.  The following code exposes
 libc's @code{atoi} function to Scheme:
+@c JP
+まずは簡単な例から見てみましょう。次のコードは、
+libcの@code{atoi}関数をSchemeから使えるようにします。
+@c COMMON
 
 @example
 (use gauche.ffi)
@@ -10680,27 +10689,47 @@ libc's @code{atoi} function to Scheme:
   (define-c-function atoi '(c-string) 'int))
 @end example
 
-(Switch @code{libc} to @code{msvcrt} if you're running on MinGW).
+@c EN
+(Switch @code{libc} to @code{msvcrt} if you're running on MinGW.)
 
 The function can be called from Scheme:
+@c JP
+(MinGWで動かしている場合は、@code{libc}を@code{msvcrt}に読み替えてください。)
+
+これで、Schemeから普通に呼び出せます。
+@c COMMON
 
 @example
 (atoi "12345") @result{} 12345
 @end example
 
+@c EN
 There is a lot going on here.  Let's unpack it.
 
 The first argument of the @code{with-ffi} macro is an @emph{expression} that
-evaluates to a dynamic object.  It is evaluated.  @code{dlopen}
+evaluates to a dynamically loaded object.  @code{dlopen}
 is a convenient procedure to open one (@pxref{FFI support procedures}).
+@c JP
+短いコードですが、いろいろなことが起きています。順に見ていきましょう。
+
+@code{with-ffi}マクロの最初の引数は、評価されて
+動的ロードされたオブジェクト(DLO)を返す@emph{式}でなければなりません。
+@code{dlopen}は、DLOを得るための便利な手続きです
+(@ref{FFI support procedures}参照)。
+@c COMMON
 
 @example
 gosh> (dlopen "libc")
 #<dlobj "/lib/x86_64-linux-gnu/libc.so.6" (loaded)>
 @end example
 
+@c EN
 Since the first argument is evaluated, you can bind the result of
 @code{dlopen} to a variable and refer to it, or you can pass another expression.
+@c JP
+最初の引数は評価されるので、@code{dlopen}の結果を変数に束縛しておいて
+それを参照することもできますし、他の式を渡しても構いません。
+@c COMMON
 
 @example
 (define dlo (dlopen "libc"))
@@ -10708,6 +10737,7 @@ Since the first argument is evaluated, you can bind the result of
 (with-ffi dlo ...)
 @end example
 
+@c EN
 The second argument of @code{with-ffi} is a list of FFI options.
 This list is not evaluated, as it is parsed by the macro expander.
 We'll come back to FFI options later.
@@ -10722,11 +10752,28 @@ module, so we recommend placing the @code{with-ffi} form at the toplevel as well
 to avoid discrepancies among subsystems.
 
 The definition we have is as follows:
+@c JP
+@code{with-ffi}の2番目の引数はFFIオプションのリストです。
+こちらはマクロ展開器が解析するもので、評価はされません。
+FFIオプションについては後で説明します。
+
+その後には定義が並びます。@code{define-c-function}のような
+FFI定義フォームの他、通常の@code{define}も書けます。
+@code{with-ffi}フォームはスコープを作りません。つまり、
+中の定義は周囲のスコープに直接書かれたのと同じように扱われます。
+
+FFIサブシステムによっては、現在のモジュールのトップレベルにしか束縛を
+挿入しないものもあります。サブシステムによる挙動の違いを避けるため、
+@code{with-ffi}フォーム自体もトップレベルに置くことを推奨します。
+
+さて、この例にある定義は次のものです。
+@c COMMON
 
 @example
 (define-c-function atoi '(c-string) 'int)
 @end example
 
+@c EN
 This looks up C's @code{atoi} function and binds it to Scheme's @code{atoi}.
 The second argument is a list of argument types; in our case, it takes
 one argument whose type is @code{c-string} (we'll explain it in detail later).
@@ -10734,11 +10781,21 @@ The third argument is the return type, which is @code{int}.
 
 Both the argument list and the return type are evaluated.  That allows you
 to use native type instances, e.g.:
+@c JP
+これは、Cの@code{atoi}関数を探し、Schemeの@code{atoi}に束縛します。
+2番目の引数は引数の型のリストです。ここでは、@code{c-string}型の引数を
+ひとつ取ることを示しています(@code{c-string}については後で詳しく説明します)。
+3番目の引数は戻り値の型で、ここでは@code{int}です。
+
+引数の型のリストも戻り値の型も評価されます。したがって、次のように
+ネイティブタイプのインスタンスを使うこともできます。
+@c COMMON
 
 @example
 (define-c-function atoi `(,<c-string>) <int>)
 @end example
 
+@c EN
 In fact, the @code{with-ffi} macro passes each element of the argument list and
 the return type to the @code{native-type} procedure, which converts symbolic
 notation of native types (native type signatures) to native type instances,
@@ -10746,24 +10803,52 @@ while passing through native type instances.  @xref{Native type signature},
 for the details.
 
 Note that the actual signature of C's @code{atoi} is
-@code{int atoi(const char*)}.  C conflates a character string and an array
-of characters (in that regard, it also conflates an array of bytes).
-We can't figure it out from the type declaration alone.
-So we have a few conventions.
+@code{int atoi(const char*)}.  Unfortunately,
+C conflates a character string with an array
+of characters (and, for that matter, with an array of bytes).
+We can't tell which one is meant from the type declaration alone,
+so we have a few conventions.
+@c JP
+@code{with-ffi}マクロの実装では、引数の型のリストの各要素と戻り値の型を
+@code{native-type}手続きに渡しています。この手続きは、
+ネイティブタイプを記号的に表したもの(ネイティブタイプシグネチャ)を
+ネイティブタイプのインスタンスに変換しますが、
+渡されたものが既にインスタンスであればそのまま返します。
+詳しくは@ref{Native type signature}を参照してください。
+
+ところで、Cの@code{atoi}の実際のシグネチャは
+@code{int atoi(const char*)}です。困ったことに、Cは文字列と文字の配列を区別しません
+(ついでに言えば、バイトの配列とも区別しません)。
+型宣言を見るだけではどれを意図しているのか判断できないので、
+次のような約束事を設けています。
+@c COMMON
 
 @itemize
 @item
-To pass a C character string (a utf-8 encoded byte array, terminated with NUL),
+@c EN
+To pass a C character string (a UTF-8 encoded byte array, terminated with NUL),
 you can declare the type with the @code{<c-string>} native type (or the signature
 @code{c-string}).  You can pass a Scheme string as an argument, and it is
 converted to a C string.
+@c JP
+Cの文字列(UTF-8でエンコードされ、NULで終端されたバイト列)を渡すには、
+引数の型をネイティブタイプ@code{<c-string>}(またはシグネチャ@code{c-string})と
+宣言します。呼び出す時にSchemeの文字列を渡せば、Cの文字列へと変換されます。
+@c COMMON
 @item
+@c EN
 When you declare the argument as @code{char*}, it expects a native handle
 to an array of a byte type (actually it accepts an array of @code{<c-char>},
 @code{<int8>}, or @code{<uint8>}).  @xref{Native handles}, for the
 details.
+@c JP
+引数の型を@code{char*}と宣言した場合は、バイト型の配列を指すネイティブハンドルを
+渡します(具体的には、@code{<c-char>}、@code{<int8>}、@code{<uint8>}の
+いずれかの配列を受け付けます)。詳しくは@ref{Native handles}を参照してください。
+@c COMMON
 @end itemize
 
+@c EN
 Be aware that, when you pass a Scheme object to a C function,
 the memory is still owned by Gauche and can be garbage-collected
 when there's no live Scheme reference to the object.
@@ -10773,14 +10858,37 @@ If the C function ``owns'' the passed object, that is, it is responsible
 for freeing the memory, you need to create
 a handle with system-allocated memory using @code{native-alloc}
 (@pxref{FFI support procedures}).  There are convenience conversion procedures
-that can take alternative allocator, e.g. @code{string->c-char*}
+that can take an alternative allocator, e.g. @code{string->c-char*}
 (@pxref{C data converters}).
+@c JP
+SchemeのオブジェクトをCの関数に渡しても、そのメモリは依然としてGaucheの
+管理下にあることに注意してください。Scheme側に生きている参照がなくなれば、
+ガベージコレクタに回収される可能性があります。
+Cの関数がオブジェクトへの参照を保持し続ける場合は、それが使われている間、
+Scheme側でも参照を保持しておく必要があります。
+また、Cの関数が渡されたオブジェクトを「所有する」場合、
+つまりメモリを解放する責任をCの関数が負う場合は、
+@code{native-alloc}(@ref{FFI support procedures}参照)を使って、
+システムのアロケータで確保したメモリを指すハンドルを作って渡さなければなりません。
+@code{string->c-char*}のように、アロケータを指定できる便利な変換手続きも
+用意されています(@ref{C data converters}参照)。
+@c COMMON
 
+@c EN
 @subsubheading Handling pointers
+@c JP
+@subsubheading ポインタを扱う
+@c COMMON
 
+@c EN
 You can't get away from pointers when you interface with C.
 Native handles are the way to go.  Let's see how we interface with
 @code{strtol}.
+@c JP
+Cとやりとりする以上、ポインタを避けて通ることはできません。
+そこで活躍するのがネイティブハンドルです。
+@code{strtol}を呼び出す例を見てみましょう。
+@c COMMON
 
 @example
 (use gauche.ffi)
@@ -10789,6 +10897,7 @@ Native handles are the way to go.  Let's see how we interface with
   (define-c-function strtol '((const char *) (char **) int) 'long))
 @end example
 
+@c EN
 The first argument is input-only, so we could use @code{c-string} as in
 the @code{atoi} example above, but we declare it as a pointer
 so that we can illustrate pointer handling.
@@ -10796,8 +10905,19 @@ so that we can illustrate pointer handling.
 The second argument is tricky.  It is an ``out'' argument---the function
 will fill the variable pointed to by the argument.  To pass an ``out''
 argument of a primitive or pointer type,
-you need to create a 1-element array of the variable and pass it
+you need to create a one-element array of that type and pass it
 as an argument (yes, I know it's awkward):
+@c JP
+最初の引数は入力にしか使われないので、上の@code{atoi}の例のように
+@code{c-string}とすることもできますが、ここではポインタの扱い方を示すために、
+ポインタとして宣言しています。
+
+2番目の引数はちょっと厄介です。これは「出力」引数、つまり、
+引数が指す変数に関数が値を書き込むというものです。
+プリミティブ型やポインタ型の値を出力引数で受け取るには、
+その型の要素をひとつだけ持つ配列を作って渡します
+(不格好なのは承知しています)。
+@c COMMON
 
 @example
 (use gauche.native-type)
@@ -10809,8 +10929,10 @@ as an argument (yes, I know it's awkward):
  @result{} 12345 @r{and} "abc"
 @end example
 
-@code{iptr} gets a pointer handle to the c-char array
-containing @code{"12345abc"}.  @code{rptr} gets a pointer handle to a
+@c EN
+@code{iptr} gets a native handle to the @code{<c-char>} array
+containing @code{"12345abc"} and the terminating NUL.
+@code{rptr} gets a native handle to a
 one-element array of type @code{char*}.  @code{rptr} can be passed
 to a @code{char**} argument.  To retrieve the value filled in by
 @code{strtol}, you can use @code{(native-aref rptr 0)}.
@@ -10821,13 +10943,27 @@ A typical pattern is to define a foreign function with a @code{%} prefix;
 it still refers to the C function @code{strtol} (without the @code{%} prefix),
 but from Scheme it is referred to as @code{%strtol}.  Then you can write
 a wrapper function @code{strtol} around it.
+@c JP
+@code{iptr}は、@code{"12345abc"}と終端文字NULを格納した@code{<c-char>}の配列を指す
+ネイティブハンドルになります。@code{rptr}は、@code{char*}型の要素を
+ひとつ持つ配列を指すネイティブハンドルで、@code{char**}型の引数に
+渡すことができます。@code{strtol}が書き込んだ値は、
+@code{(native-aref rptr 0)}で取り出せます。
+
+これで@code{strtol}を呼ぶことはできますが、ちょっと手間ですね。
+頻繁に呼ぶのなら、ラッパー関数を用意しておくと便利です。
+よく使われる方法は、外部関数を@code{%}で始まる名前で定義しておくやり方です。
+Scheme側での名前は@code{%strtol}になりますが、
+参照されるCの関数は@code{%}を除いた@code{strtol}のままです。
+そうしておいて、それを呼び出すラッパー関数@code{strtol}を書きます。
+@c COMMON
 
 @example
 (use gauche.ffi)
 (use gauche.native-type)
 
 (with-ffi (dlopen "libc") ()
-  (define-c-function %strtol '((const char *) (const char **) int) 'long))
+  (define-c-function %strtol '((const char *) (char **) int) 'long))
 
 (define (strtol input base)
   (let* ([iptr (string->c-char* input)]
@@ -10836,6 +10972,16 @@ a wrapper function @code{strtol} around it.
     (values r (c-char*->string (native-aref rptr 0)))))
 @end example
 
+@c EN
+From the Scheme world, @code{strtol} looks like a procedure that takes
+two arguments (input string and base), and returns
+two values (parsed value as integer and remaining input as string).
+@c JP
+Schemeの世界からは、@code{strtol}は2つの引数(入力文字列と基数)を取り、
+2つの返り値(パーズ結果の整数値と入力の残りの文字列)を返す手続きに見えます。
+@c COMMON
+
+@c EN
 The advantage of using a native handle instead of @code{<c-string>} is
 that you can take the pointer difference between @code{iptr} and
 @code{(native-aref rptr 0)} with @code{c-pointer-diff}, if necessary
@@ -10843,15 +10989,18 @@ that you can take the pointer difference between @code{iptr} and
 If you use @code{<c-string>},
 the extraction of the internal pointer is implicit and you can't compare
 the output value in @code{rptr} against the input pointer.
+@c JP
+@code{<c-string>}ではなくネイティブハンドルを使う利点は、必要なら
+@code{c-pointer-diff}を使って、@code{iptr}と@code{(native-aref rptr 0)}の
+ポインタの差を求められることです(@ref{Native handles}参照)。
+@code{<c-string>}を使うと、内部のポインタは暗黙のうちに取り出されてしまうので、
+@code{rptr}に書き込まれた値を入力のポインタと比べることができません。
+@c COMMON
 
 @subsubheading Handling aggregates
 
 
 @subsubheading C callbacks
-
-
-
-
 
 
 
@@ -10971,7 +11120,7 @@ Cの不透明ポインタ(@ref{Derived and aggregate native types}参照)を使�
 ヘッダが必要になることがあります。@code{:stub}や@code{:aot}サブシステムを
 使う場合、不透明型の名前がCコンパイラから見えている必要があるからです。
 (ただし、ヘッダが無い場合でも、@code{c-name}に@code{"void"}を指定することで
-回避できます。詳しくは@code{make-c-opaque-pointer-type}を参照してください。0
+回避できます。詳しくは@code{make-c-opaque-pointer-type}を参照してください。)
 @c COMMON
 @end table
 @end defmac
@@ -11424,7 +11573,7 @@ form.
 @code{:init-function #f}付きで呼び出します。つまり、
 Gauche固有の初期化関数を呼ばないように動的ローダに指示します。
 FFIのために動的ロードする場合はそれが期待される動作なので、
-このショートカットを用意しまいた。
+このショートカットを用意しました。
 
 @code{#<dlobj>}オブジェクトを返します。これは@code{with-ffi}フォームに
 渡すことができます。
@@ -16298,7 +16447,7 @@ native type objects and compact signatures, and so on.
 基本的なネイティブタイプは組み込みになっています(@ref{Native types}参照)。
 このモジュールはそれに加え、導出型や集合型(配列や構造体)、
 バイトオーダーを特定した型、
-ネイテイブタイプオブジェクトとその簡潔な表記(シグネチャ)の相互変換などを提供します。
+ネイティブタイプオブジェクトとその簡潔な表記(シグネチャ)の相互変換などを提供します。
 @c COMMON
 
 @c EN
@@ -17539,7 +17688,7 @@ Native type @code{<c-bool>} maps C's @code{_Bool} to Scheme's
 to use @code{int} as a boolean.  The following procedures map
 integer values and boolean values.
 
-Note that you shound't use @code{<c-bool>}
+Note that you shouldn't use @code{<c-bool>}
 (or @code{(native-type 'bool)}) where C function actually uses
 @code{int}, especially as a return value.  C's @code{_Bool} is
 one byte value and @code{<c-bool>} only looks at the lower 8 bits.
@@ -17602,14 +17751,14 @@ If @var{handle} is a null pointer, @code{#f} is returned.
 @c MOD gauche.native-type
 Copy the @var{string} contents as a byte array, including the terminating
 NUL byte, to the memory referred by @var{handle}.  The type of @var{handle}
-must be an array of octets or a pointer ot octets, with large enough to
+must be an array of octets or a pointer to octets, with large enough to
 hold the byte array including NUL byte.
 @end defun
 
 @defun string->c-char* string :optional allocator
 @c MOD gauche.native-type
 Returns a native handle to a copy of the contents of @var{string}, including
-the terinating NUL byte.
+the terminating NUL byte.
 
 The resulting handle is allocated by @var{allocator}, which takes a
 required size of memory (including the terminating NUL byte) as nonnegative
@@ -17633,7 +17782,7 @@ and (2) caller shouldn't modify the returned memory.
 By default, the handle's type is an array of @code{<c-char>}
 with the size to hold @var{string}'s content, including the terminating
 NUL byte.  You can give alternative type with the optional @var{type}
-argument.  The alternatie type must be one of the types
+argument.  The alternative type must be one of the types
 @code{c-char*->string} accepts---that is, an array of an octet type
 or a pointer to an octet type.
 
