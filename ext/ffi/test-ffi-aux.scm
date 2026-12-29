@@ -33,7 +33,7 @@
 
 (remove-files *test-file*)
 
-(test* "read_file via port->FILE*" *test-content*
+(test* "read_file via port->FILE* (real file)" *test-content*
        (begin
          (string->file *test-file* *test-content*)
          (call-with-input-file *test-file*
@@ -42,7 +42,7 @@
                  (close-FILE* fp)
                  s)))))
 
-(test* "write_file via port->FILE*" *test-content*
+(test* "write_file via port->FILE* (real file)" *test-content*
        (begin
          (remove-files *test-file*)
          (call-with-output-file *test-file*
@@ -51,9 +51,18 @@
                  (close-FILE* fp))))
          (file->string *test-file*)))
 
-(test* "port->FILE* on non-file port"
-       (test-error <error> #/port->FILE\* can only take/)
-       (port->FILE* (open-input-string "abc")))
+(test* "read_file via port->FILE* (string port)" *test-content*
+       (let* ([fp (port->FILE* (open-input-string *test-content*))]
+              [s (read_file fp)])
+         (close-FILE* fp)
+         s))
+
+(test* "write_file via port->FILE* (string port)" *test-content*
+       (let* ([out (open-output-string)]
+              [fp (port->FILE* out)])
+         (write_file fp *test-content*)
+         (close-FILE* fp)
+         (get-output-string out)))
 
 (test* "close-FILE* with wrong type" (test-error)
        (close-FILE* "foo"))

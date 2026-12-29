@@ -48,6 +48,7 @@
           c-aggregate-type? make-c-pointer-type make-c-opaque-pointer-type
           make-c-array-type
           native-type)
+(autoload gauche.threads make-thread thread-start!)
 
 (inline-stub
  (.include "gauche/priv/typeP.h")
@@ -133,14 +134,12 @@
 ;; We represelnt FILE* as native pointer to an opaque type
 (define-type <FILE*> (make-c-opaque-pointer-type 'FILE))
 
-(define-cproc port->FILE* (port::<port> :key (close-original::<boolean> #t))
-  (let* ([fd::int (Scm_PortFileNo port)]
-         [fd2::int -1]
+;; Internal fn to connect given fd to FILE*.  If fd is output, the caller
+;; must have flushed it before calling this.
+(define-cproc %port->FILE* (port::<port> ; only used for error messages
+                            fd::<int>)
+  (let* ([fd2::int -1]
          [fp::FILE* NULL])
-    (when (< fd 0)
-      (Scm_Error "port->FILE* can only take a port associated to a file, \
-                  but got: %S" port))
-    (when (SCM_OPORTP port) (Scm_Flush port))
     (set! fd2 (dup fd))
     (when (< fd2 0)
       (Scm_SysError "dup failed for port %S" port))
@@ -148,11 +147,38 @@
     (when (== fp NULL)
       (close fd2)
       (Scm_SysError "fdopen failed for port %S" port))
-    (when close-original
-      (Scm_ClosePort port))
     (return
      (Scm_MakeNativeHandleSimple fp (.cref '<FILE*>
                                            (.module 'gauche.ffi.ffiaux))))))
+
+(define (port->FILE* port :key (close-original #t))
+  (assume-type port <port>)
+  (when (output-port? port) (flush port))
+  (cond [(port-file-number port)
+         => (^[fd] (begin0 (%port->FILE* port fd)
+                     (when close-original
+                       (close-port port))))]
+        [(input-port? port)
+         (receive (in out) (sys-pipe)
+           (let1 t (make-thread (^[]
+                                  (copy-port port out)
+                                  (close-port out)
+                                  (when close-original
+                                    (close-port port))))
+             (begin0 (%port->FILE* in (port-file-number in))
+               (thread-start! t)
+               (close-port in))))]
+        ;; TODO: We may need to add a support of bidiretional port in future
+        [else
+         (receive (in out) (sys-pipe)
+           (let1 t (make-thread (^[]
+                                  (copy-port in port)
+                                  (close-port in)
+                                  (when close-original
+                                    (close-port port))))
+             (begin0 (%port->FILE* out (port-file-number out))
+               (thread-start! t)
+               (close-port out))))]))
 
 (define-cproc %close-FILE* (handle::<native-handle>) ::<void>
   (let* ([fp::FILE* (Scm_NativeHandlePtr handle)])

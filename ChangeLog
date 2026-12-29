@@ -1,3 +1,10 @@
+2026-12-28  Shiro Kawai  <shiro@acm.org>
+
+	* ext/ffi/ffi/ffiaux.scm (port->FILE*): Allow non-file port to be
+	  converted to FILE*.  We create a system pipe and feed one end
+	  for FILE*, while pumping from/to the other end with a dedicated
+	  thread.  Bidirectional FILE* is not supported yet.
+
 2026-12-25  Shiro Kawai  <shiro@acm.org>
 
 	* ext/ffi/ffi/ffiaux.scm (native-array-alloc): Added.
