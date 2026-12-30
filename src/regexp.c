@@ -1106,8 +1106,13 @@ static int is_distinct(ScmObj x, ScmObj y)
         ScmObj carx = SCM_CAR(x);
         if (SCM_EQ(carx, SCM_SYM_COMP)) {
             SCM_ASSERT(SCM_CHAR_SET_P(SCM_CDR(x)));
-            if (SCM_CHARP(y) || SCM_CHAR_SET_P(y)) {
-                return !is_distinct(SCM_CDR(x), y);
+            /* Complement of X is distinct from Y iff X includes entire Y. */
+            if (SCM_CHARP(y)) {
+                return Scm_CharSetContains(SCM_CHAR_SET(SCM_CDR(x)),
+                                           SCM_CHAR_VALUE(y));
+            }
+            if (SCM_CHAR_SET_P(y)) {
+                return Scm_CharSetLE(SCM_CHAR_SET(y), SCM_CHAR_SET(SCM_CDR(x)));
             }
             return FALSE;
         }

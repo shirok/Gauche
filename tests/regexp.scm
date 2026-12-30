@@ -454,6 +454,18 @@
 (test-re #/\u3000+x/ "\u3000\u3000\u3001x" '())
 (test-re #/\u3000+[xy]/ "\u3000\u3000\u3001x\u3001\u3000y" '("\u3000y"))
 
+;; this tests optimizer: a charset and a complemented charset that overlap
+(test-re #/[a-z]*[^a]/ "xyz"  '("xyz"))
+(test-re #/[a-z]*[^a]/ "xya"  '("xy"))
+(test-re #/\w+[^\d]/   "foo1" '("foo"))
+(test-re #/[^a]*\S/    "bbb"  '("bbb"))
+(test-re #/[^a]*[ab]/  "cbca" '("cbca"))
+(test-re #/[^a]*[ab]/  "cbc"  '("cb"))
+(test-re #/http\S+[^.,]/ "see http://example.com/a.,"
+         '("http://example.com/a"))
+(test-re #/[^a]*a/     "bca"  '("bca"))
+(test-re #/\d*[^\d]/   "12a"  '("12a"))
+
 ;; this tests optimizer
 (test-re #/^\[?([^\]]*)\]?:(\d+)$/ "127.0.0.1:80"
          '("127.0.0.1:80" "127.0.0.1" "80"))
