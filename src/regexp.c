@@ -2224,33 +2224,37 @@ static int match_ci(const char **input, const unsigned char **code, int length)
     return TRUE;
 }
 
-/* Check if input points to the word boundary.  For now, I consider
-   all multibyte chars word-constituent. */
+/* Check if input points to the word boundary.  Word constituents are
+   the same as \w.  For now, I also consider all multibyte chars
+   word-constituent. */
 static int is_word_constituent(unsigned char b)
 {
     if (b >= 128) return TRUE;
     if (b >= '0' && b <= '9') return TRUE;
     if (b >= 'A' && b <= 'Z') return TRUE;
     if (b >= 'a' && b <= 'z') return TRUE;
+    if (b == '_') return TRUE;
     return FALSE;
 }
 
 static int is_word_boundary(struct match_ctx *ctx, const char *input, unsigned int code)
 {
-    const char *prevp;
+    /* The outside of the input is regarded as non-word-constituent. */
+    int prev_word = FALSE, next_word = FALSE;
 
-    if ((code == RE_BOW || code == RE_WB) && input == ctx->input) return TRUE;
-    if ((code == RE_EOW || code == RE_WB) && input == ctx->stop) return TRUE;
-    unsigned char nextb = (unsigned char)*input;
-    SCM_CHAR_BACKWARD(input, ctx->input, prevp);
-    if (prevp == NULL) return FALSE;
-    unsigned char prevb = (unsigned char)*prevp;
-    if ((code == RE_BOW || code == RE_WB)
-        && is_word_constituent(nextb) && !is_word_constituent(prevb)) {
+    if (input > ctx->input) {
+        const char *prevp;
+        SCM_CHAR_BACKWARD(input, ctx->input, prevp);
+        prev_word = prevp && is_word_constituent((unsigned char)*prevp);
+    }
+    if (input < ctx->stop) {
+        next_word = is_word_constituent((unsigned char)*input);
+    }
+
+    if ((code == RE_BOW || code == RE_WB) && !prev_word && next_word) {
         return TRUE;
     }
-    if ((code == RE_EOW || code == RE_WB)
-        && !is_word_constituent(nextb) && is_word_constituent(prevb)) {
+    if ((code == RE_EOW || code == RE_WB) && prev_word && !next_word) {
         return TRUE;
     }
     return FALSE;
