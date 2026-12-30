@@ -1,3 +1,13 @@
+2026-12-30  Shiro Kawai  <shiro@acm.org>
+
+	* src/regexp.c (is_word_constituent, is_word_boundary): Let \b
+	  recognize `_` as word consitituent character, and regard
+	  outside of region as non-word (we used to regard the region
+	  boundary as word boundary unconditionally, but it gave false
+	  positives when the first character in the region was non-word
+	  character.)
+	  Fix from @Claniel https://github.com/shirok/Gauche/pull/1365
+
 2026-12-28  Shiro Kawai  <shiro@acm.org>
 
 	* ext/ffi/ffi/ffiaux.scm (port->FILE*): Allow non-file port to be

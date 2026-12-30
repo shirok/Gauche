@@ -12656,6 +12656,14 @@ and @code{\B} matches an empty string elsewhere.
 @code{\B}はその逆です。
 @c COMMON
 
+@c EN
+Outside of the input string is regarded as non-word; so
+@code{(rxmatch->string #/\b.*/ "--foo")} is @code{"foo"}.
+@c JP
+入力文字列の「外側」は非単語とみなします。例えば
+@code{(rxmatch->string #/\b.*/ "--foo")}は@code{"foo"}を返します。
+@c COMMON
+
 @item \;
 @itemx \"
 @itemx \#
