@@ -11544,6 +11544,25 @@ vec @result{} #s32(-5 -1 0 3 6 7 9)
 @subsection FFI support procedures
 @c NODE FFIサポート手続き
 
+@c EN
+The @code{gauche.ffi} module also provides utility procedures to help
+writing FFI code.
+@c JP
+@code{gauche.ffi}モジュールはまた、FFIコードを書くのに便利なユーティリティ関数を
+いくつか提供しています。
+@c COMMON
+
+@menu
+* Dynamic loadable object::
+* System memory allocation::
+* Querying FFI subsystems::
+* Additional native types::
+@end menu
+
+@node Dynamic loadable object, System memory allocation, FFI support procedures, FFI support procedures
+@subsubsection Dynamic loadable object
+@c NODE 動的ロードオブジェクト
+
 @defun dlopen dsoname :key paths versions
 @c MOD gauche.ffi
 @c EN
@@ -11586,6 +11605,10 @@ the details.
 @emph{後に}付加されます。詳しくは@ref{Loading dynamic library}を参照してください。
 @c COMMON
 @end defun
+
+@node System memory allocation, Querying FFI subsystems, Dynamic loadable object, FFI support procedures
+@subsubsection System memory allocation
+@c NODE システムメモリ割り当て
 
 @defun native-alloc size-or-type
 @c MOD gauche.ffi
@@ -11708,6 +11731,10 @@ freed handle raises an error.
 @c COMMON
 @end defun
 
+@node Querying FFI subsystems, Additional native types, System memory allocation, FFI support procedures
+@subsubsection Querying FFI subsystems
+@c NODE FFIサブシステムの問い合わせ
+
 @deffn {Parameter} default-ffi-subsystem
 @c MOD gauche.ffi
 @c EN
@@ -11740,6 +11767,10 @@ FFIサブシステムのひとつを指していれば@code{#t}を、そうで�
 返します。@var{name}が既知のFFIサブシステムでなければエラーが投げられます。
 @c COMMON
 @end defun
+
+@node Additional native types,  , Querying FFI subsystems, FFI support procedures
+@subsubsection Additional native types
+@c NODE 追加のネイティブタイプ
 
 @deftp {Native type} <FILE*>
 @c MOD gauche.ffi
