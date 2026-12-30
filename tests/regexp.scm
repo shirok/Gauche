@@ -325,6 +325,21 @@
 (test-re #/\b.z/ "brzbazoz ize" '("iz"))
 (test-re #/.z\B/ "bz baz oz ize" '("iz"))
 (test-re #/\B.z/ "bz baz oz ize" '("az"))
+;; '_' is a word constituent, as in \w
+(test-re #/\bfoo\b/ "foo_bar" '())
+(test-re #/\bbar\b/ "foo_bar" '())
+(test-re #/\b\w+\b/ "+foo_bar+" '("foo_bar"))
+(test-re #/o\B./ "foo_bar" '("oo"))
+(test-re #/o\B_/ "foo_bar" '("o_"))
+;; both ends of the input are boundaries only next to a word constituent
+(test-re #/\b.a/ "+a -a" '())
+(test-re #/a.\b/ "a- a+" '())
+(test-re #/\B.a/ "+a ba" '("+a"))
+(test-re #/a.\B/ "ab a+" '("a+"))
+(test-re #/\b/ "" '())
+(test-re #/\B/ "" '(""))
+(test-before #/\b/ "(a)" "(")
+(test-re #/\bfoo\b/ "foo" '("foo"))
 
 ;;-------------------------------------------------------------------------
 (test-section "repetitions")
@@ -1430,6 +1445,11 @@
 (test-sre '("foo") '(: "foo") " foo ")
 (test-sre #f '(: nwb "foo" nwb) " foo ")
 (test-sre '("foo") '(: nwb "foo" nwb) "xfoox")
+(test-sre '("foo") '(: nwb "foo" nwb) "_foo_")
+(test-sre #f '(word "foo") "foo_bar")
+(test-sre '("foo_bar") '(word (+ any)) "(foo_bar)")
+(test-sre #f '(: bow "+a") "+a")
+(test-sre #f '(: "a+" eow) "a+")
 
 (test-sre '("beef")
           '(* (/"af"))
