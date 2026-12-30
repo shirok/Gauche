@@ -11519,7 +11519,7 @@ passing @code{cmp} as the callback function pointer.
 (use gauche.ffi)
 (use gauche.uvector)
 
-(with-ffi (dlopen "libc" :versions '(6)) ()
+(with-ffi (dlopen "libc") ()
   (define-c-function qsort `(void* size_t size_t
                              (.function (void* void*) int)) 'void)
   (define-c-callback cmp ((pa <void*>) (pb <void*>)) <int>
@@ -11537,18 +11537,6 @@ passing @code{cmp} as the callback function pointer.
 vec @result{} #s32(-5 -1 0 3 6 7 9)
 
 @end example
-
-@c EN
-(The @code{:versions '(6)} option is needed on Linux, where
-@code{libc.so} is actually a linker script and the real DSO is
-@code{libc.so.6}.  Eventually we'll understand linker scripts
-and find the real DSO without the option.)
-@c JP
-(Linuxでは@code{:versions '(6)}オプションが必要です。Linuxの
-@code{libc.so}は実際にはリンカスクリプトで、本物のDSOは@code{libc.so.6}だからです。
-いずれはリンカスクリプトを解釈して、このオプション無しでも
-本物のDSOを見つけられるようにする予定です。)
-@c COMMON
 
 @end deffn
 
@@ -11753,6 +11741,127 @@ FFIサブシステムのひとつを指していれば@code{#t}を、そうで�
 @c COMMON
 @end defun
 
+@deftp {Native type} <FILE*>
+@c MOD gauche.ffi
+@c EN
+A native type that represents C's @code{FILE*}.
+It is a pointer to an opaque type, so you can pass handles of this type
+around but can't look into its content.
+
+Gauche has its own buffered I/O integrated with Scheme ports, and
+we don't need using @code{FILE*} for general I/O.  However,
+many C libraries provide functions that take @code{FILE*}.  This type and
+the following procedures are for calling such functions.
+@c JP
+Cの@code{FILE*}を表すネイティブタイプです。
+不透明な型へのポインタなので、この型のハンドルを受け渡すことはできますが、
+その中身を見ることはできません。
+
+GaucheはSchemeのポートと統合された独自のバッファードI/Oを持っているので、
+通常の入出力には@code{FILE*}を必要としません。
+しかし@code{FILE*}を引数に取る関数を提供しているCライブラリは
+数多くあります。この型と以下の手続きは、そういった関数を呼び出すためのものです。
+@c COMMON
+@end deftp
+
+@defun port->FILE* port :key close-original
+@c MOD gauche.ffi
+@c EN
+Returns a native handle of type @code{<FILE*>} that is connected to
+@var{port}.  The @code{FILE*} is opened for reading if @var{port} is
+an input port, and for writing if it is an output port.
+Bidirectional ports are not fully supported yet; they are treated
+as input ports.
+
+The returned handle isn't closed automatically.  You have to call
+@code{close-FILE*} on it, unless you pass it to a foreign function that
+takes responsibility for closing it.
+@c JP
+@var{port}に接続された、@code{<FILE*>}型のネイティブハンドルを返します。
+@code{FILE*}は、@var{port}が入力ポートなら読み出し用に、
+出力ポートなら書き込み用にオープンされます。
+双方向ポートはまだ完全にはサポートされておらず、入力ポートとして扱われます。
+
+返されたハンドルは自動的にはクローズされません。
+責任を持ってクローズすることがわかっている外部関数に渡す場合を除き、
+@code{close-FILE*}を呼んでクローズする必要があります。
+@c COMMON
+
+@c EN
+By default, @var{port} itself
+is closed by this procedure, for it is error-prone to
+mix I/O through @var{port} and through the @code{FILE*}.
+If you need to keep @var{port} open, pass @code{#f} to
+the @var{close-original} keyword argument.
+@c JP
+@var{port}と@code{FILE*}の両方を通した入出力を混ぜるのは間違いのもとなので、
+デフォルトでは@var{port}自身はこの手続きによってクローズされます。
+@var{port}をオープンしたままにしておきたい場合は、
+キーワード引数@var{close-original}に@code{#f}を渡してください。
+@c COMMON
+
+@c EN
+If @var{port} has an underlying file descriptor, the @code{FILE*} is created
+on a duplicate of it, so it remains valid after @var{port} is closed.
+Buffered output in @var{port} is flushed beforehand.  On the other hand,
+input data that @var{port} has already buffered can't be
+read from the @code{FILE*}, so you should call this
+before reading anything from @var{port}.
+@c JP
+@var{port}がファイルディスクリプタを持っている場合、@code{FILE*}は
+それを複製したものの上に作られるので、@var{port}がクローズされた後も有効です。
+@var{port}にバッファされている出力は事前にフラッシュされます。
+一方、@var{port}が既にバッファに読み込んでしまった入力データは
+@code{FILE*}からは読めないので、
+@var{port}から何かを読み出す前にこの手続きを呼ぶようにしてください。
+@c COMMON
+
+@c EN
+The following example calls @code{fputs} from libc to write to a file:
+@c JP
+次の例は、libcの@code{fputs}を呼び出してファイルに書き込みます。
+@c COMMON
+
+@example
+(use gauche.ffi)
+
+(with-ffi (dlopen "libc") ()
+  (define-c-function fputs `(c-string ,<FILE*>) 'int))
+
+(call-with-output-file "hello.txt"
+  (^[port]
+    (let1 fp (port->FILE* port)
+      (unwind-protect (fputs "Hello, world!\n" fp)
+        (close-FILE* fp)))))
+@end example
+@end defun
+
+@defun close-FILE* handle
+@c MOD gauche.ffi
+@c EN
+Closes the @code{FILE*} pointed to by @var{handle} by calling C's
+@code{fclose}.  Any output buffered in the @code{FILE*} is flushed.
+The @var{handle} argument must be a native handle of type @code{<FILE*>}.
+An error is signaled if it is a null pointer, or if @code{fclose} fails.
+
+Unlike @code{native-free}, this procedure doesn't keep track of
+whether @var{handle} has already been closed.  You must not
+use @var{handle} after closing it, nor call this procedure on a
+@code{FILE*} that has been closed by a foreign function;
+the consequences are undefined, just as in C.
+@c JP
+Cの@code{fclose}を呼んで、@var{handle}が指す@code{FILE*}をクローズします。
+@code{FILE*}にバッファされている出力はフラッシュされます。
+引数@var{handle}は@code{<FILE*>}型のネイティブハンドルでなければなりません。
+それがヌルポインタであった場合や、@code{fclose}が失敗した場合は
+エラーが通知されます。
+
+@code{native-free}と異なり、この手続きは@var{handle}が既にクローズ済みか
+どうかを関知しません。クローズした後の@var{handle}を使ったり、
+外部関数が既にクローズした@code{FILE*}に対してこの手続きを呼んだりしては
+なりません。Cと同様、その場合の動作は未定義です。
+@c COMMON
+@end defun
 
 @c ----------------------------------------------------------------------
 @node Generators, Hooks, Foreign function interface, Library modules - Gauche extensions
