@@ -43,7 +43,7 @@
           close-FILE*))
 (select-module gauche.ffi.ffiaux)
 
-;; Delay loading gauche.native-type to avoid built-time dependency
+;; Delay loading gauche.native-type to avoid build-time dependency.
 (autoload gauche.native-type
           c-aggregate-type? make-c-pointer-type make-c-opaque-pointer-type
           make-c-array-type
@@ -64,7 +64,7 @@
   (let* ([p::void* (malloc (?: (== size 0) 1 size))]
          [attrs (SCM_LIST1 (Scm_Cons 'malloc '#t))])
     (when (== p NULL)
-      (Scm_Error "malloc failed (size %ld\n)" size))
+      (Scm_Error "malloc failed (size %ld)" size))
     (return
      (Scm__MakeNativeHandle p
                             type
@@ -111,7 +111,7 @@
   (unless (SCM_C_POINTER_TYPE_P (-> handle type))
     (Scm_Error "C-pointer handle required, but got: %S" handle))
   (when (== (-> handle ptr) NULL)
-    (return))                           ;freeing NULL ptr is nop.
+    (return))                           ;freeing a NULL ptr is a nop.
   (when (SCM_FALSEP (Scm_Assq 'malloc (-> handle attrs)))
     (Scm_Error "Attempt to free a handle which is not malloc'ed: %S"
                handle))
@@ -128,13 +128,13 @@
 
 ;; Since Gauche implements its own buffered I/O integrated with
 ;; Scheme ports, we don't recommend using FILE*.  However, many
-;; foreign functions provdies API taking it, so having this is
+;; foreign functions provide APIs taking it, so having this is
 ;; convenient to quickly adopt foreign libraries.
 
-;; We represelnt FILE* as native pointer to an opaque type
+;; We represent FILE* as a native pointer to an opaque type.
 (define-type <FILE*> (make-c-opaque-pointer-type 'FILE))
 
-;; Internal fn to connect given fd to FILE*.  If fd is output, the caller
+;; Internal fn to connect the given fd to a FILE*.  If fd is output, the caller
 ;; must have flushed it before calling this.
 (define-cproc %port->FILE* (port::<port> ; only used for error messages
                             fd::<int>)
@@ -168,7 +168,7 @@
              (begin0 (%port->FILE* in (port-file-number in))
                (thread-start! t)
                (close-port in))))]
-        ;; TODO: We may need to add a support of bidiretional port in future
+        ;; TODO: We may need to support bidirectional ports in the future.
         [else
          (receive (in out) (sys-pipe)
            (let1 t (make-thread (^[]
@@ -185,7 +185,7 @@
     (when (== fp NULL)
       (Scm_Error "close-FILE* got a null pointer: %S" handle))
     (when (!= (fclose fp) 0)
-      (Scm_SysError "fclsoe failed on %S" handle))))
+      (Scm_SysError "fclose failed on %S" handle))))
 
 (define (close-FILE* handle)
   (assume (of-type? handle <FILE*>))
