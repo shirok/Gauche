@@ -7,6 +7,8 @@
 	  positives when the first character in the region was non-word
 	  character.)
 	  Fix from @Claniel https://github.com/shirok/Gauche/pull/1365
+	  (is_distinct): Fix regexp optimizer when complemented charset
+	  follows.  By @Claniel https://github.com/shirok/Gauche/pull/1366
 
 2026-12-28  Shiro Kawai  <shiro@acm.org>
 
