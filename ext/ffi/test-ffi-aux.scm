@@ -76,6 +76,12 @@
       (cond [(port-closed? port) #t]
             [(= n 0) #f]
             [else (sys-nanosleep #e1e7) (loop (- n 1))])))
+  (test* "copier cleanup (input fully read)" #t
+         (let* ([in (open-input-string "abc")]
+                [fp (port->FILE* in)])
+           (read_file fp)
+           (close-FILE* fp)
+           (wait-closed in)))
   (test* "copier cleanup (large unread input)" #t
          (let* ([in (open-input-string (make-string 1000000 #\a))]
                 [fp (port->FILE* in)])
@@ -96,13 +102,86 @@
          (let* ([in (make <virtual-input-port> :getb oops)]
                 [fp (port->FILE* in)])
            (begin0 (wait-closed in)
-             (close-FILE* fp))))
+             (guard (e [else #f]) (close-FILE* fp)))))
   (test* "copier cleanup (output port error)" #t
          (let* ([out (make <virtual-output-port> :putb oops)]
                 [fp (port->FILE* out)])
            (write_file fp "abc")
-           (close-FILE* fp)
+           (guard (e [else #f]) (close-FILE* fp))
            (wait-closed out))))
+
+;; Synchronization with the copier thread
+(let ()
+  (define (oops . _) (error "oops"))
+  (define (slow-port :optional (on-putb (^[] #f)))
+    (make <virtual-output-port>
+      :putb (^b (on-putb) (sys-nanosleep #e1e7))))
+  ;; Run thunk in a thread, and returns 'timeout if it doesn't finish in 5s.
+  (define (run-with-timeout thunk)
+    (thread-join! (thread-start! (make-thread thunk)) 5 'timeout))
+
+  (test* "close-FILE* waits for output" '(10 #t)
+         (let* ([count 0]
+                [out (slow-port (^[] (inc! count)))]
+                [fp (port->FILE* out)])
+           (write_file fp "0123456789")
+           (close-FILE* fp)
+           (list count (port-closed? out))))
+  (test* "close-FILE* waits for output (close-original #f)" '("abc" #f)
+         (let* ([out (open-output-string)]
+                [fp (port->FILE* out :close-original #f)])
+           (write_file fp "abc")
+           (close-FILE* fp)
+           (list (get-output-string out) (port-closed? out))))
+  (test* "close-FILE* reports output port error"
+         (test-error <error> #/^oops$/)
+         (let1 fp (port->FILE* (make <virtual-output-port> :putb oops))
+           (write_file fp "abc")
+           (close-FILE* fp)))
+  (test* "close-FILE* reports output port error (fclose also fails)"
+         (test-error <error> #/^oops$/)
+         (let1 fp (port->FILE* (make <virtual-output-port> :putb oops))
+           (write_file fp (make-string 1000000 #\a))
+           (write_file fp "abc")
+           (close-FILE* fp)))
+  (test* "close-FILE* reports input port error"
+         (test-error <error> #/^oops$/)
+         (let1 fp (port->FILE* (make <virtual-input-port> :getb oops))
+           (read_file fp)
+           (close-FILE* fp)))
+  (test* "close-FILE* doesn't wait for blocked input" 'ok
+         (let* ([stop #f]
+                [in (make <virtual-input-port>
+                      :getb (^[]
+                              (until stop (sys-nanosleep #e1e7))
+                              (eof-object)))]
+                [fp (port->FILE* in)])
+           (begin0 (run-with-timeout (^[] (close-FILE* fp) 'ok))
+             (set! stop #t))))
+  (test* "close-FILE* called from the port's callback" 'ok
+         (let* ([fp #f]
+                [result #f]
+                [in (make <virtual-input-port>
+                      :getb (^[] (eof-object))
+                      :close (^[]
+                               (until fp (sys-nanosleep #e1e7))
+                               (close-FILE* fp)
+                               (set! result 'ok)))])
+           (set! fp (port->FILE* in))
+           (run-with-timeout
+            (^[] (until result (sys-nanosleep #e1e7)) result))))
+  (cond-expand
+   [gauche.os.windows]
+   [else
+    (test* "close-FILE* with live child process" '(ok "abc")
+           (let* ([out (open-output-string)]
+                  [fp (port->FILE* out)]
+                  [p (run-process '(sleep 30))])
+             (write_file fp "abc")
+             (let1 r (run-with-timeout (^[] (close-FILE* fp) 'ok))
+               (process-kill p)
+               (process-wait p)
+               (list r (get-output-string out)))))]))
 
 ;; FILE*'s fd and the pipe must not be inherited by child processes.
 (cond-expand

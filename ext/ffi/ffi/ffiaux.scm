@@ -34,6 +34,7 @@
 ;; This is a submodule of gauche.ffi and not meant to be used directly.
 
 (define-module gauche.ffi.ffiaux
+  (use util.match)
   (export native-alloc
           native-array-alloc
           native-free
@@ -48,7 +49,8 @@
           c-aggregate-type? make-c-pointer-type make-c-opaque-pointer-type
           make-c-array-type
           native-type)
-(autoload gauche.threads make-thread thread-start!)
+(autoload gauche.threads
+          make-thread thread-start! thread-join!)
 
 (inline-stub
  (.include "gauche/priv/typeP.h")
@@ -162,37 +164,60 @@
       (Scm_SysError "fcntl(F_SETFD) failed on fd %d" fd))
     (cast void fd)))
 
+(define-cproc %handle-attr-ref (handle::<native-handle> key)
+  (let* ([p (Scm_Assq key (-> handle attrs))])
+    (return (?: (SCM_PAIRP p) (SCM_CDR p) SCM_FALSE))))
+
+(define-cproc %handle-attr-push! (handle::<native-handle> key val) ::<void>
+  (set! (-> handle attrs) (Scm_Acons key val (-> handle attrs))))
+
 ;; When converting non-file port to FILE*, we create a system pipe and run
 ;; the thread on the other end to read from or write to the given port.
 
 ;; The thread runs "copier", which copies port but need to take care of
 ;; error situations.  Here, PIPE is the port connected to the pipe,
 ;; and it must be eq? to either SRC or DST.
-(define (%make-copier src dst pipe port close-original)
-  (define (close-pipe)
+;; All the errors in the thread is caught, and the first error is saved
+;; in ERRBOX.  close-FILE* will check it and reraise.
+(define (%make-copier src dst pipe port close-original errbox)
+  (define (save-error! e)
+    (unless (unbox errbox) (set-box! errbox e)))
+  (define (broken-pipe? e)
+    (and (<system-error> e) (eqv? (~ e'errno) EPIPE)))
+  (^[]
+    (guard (e [(and (eq? pipe dst) (broken-pipe? e))
+               #f]       ; FILE* is closed before reading everything; that's ok.
+              [else (save-error! e)])
+      (copy-port src dst))
     ;; If the other end is already closed, flushing the remaining data fails
     ;; and leaves the port open.  The second attempt skips flushing.
     (guard (e [(<system-error> e) (close-port pipe)])
-      (close-port pipe)))
-  (^[]
-    (unwind-protect
-        (unwind-protect (copy-port src dst)
-          (close-pipe))
-      (when close-original (close-port port)))))
+      (close-port pipe))
+    (when close-original
+      (guard (e [else (save-error! e)])
+        (close-port port)))))
+
+;; Key of the handle's attrs to keep info about the copier.
+(define *copier-key* (string->uninterned-symbol "copier"))
 
 ;; Connect FILE* to FILE-END of the pipe, and start a thread that runs
 ;; COPIER-THUNK, which takes care of PIPE-END, the other end of the pipe.
 ;; FILE-END is closed, since FILE* uses dup'ed fd.  If %port->FILE* fails,
 ;; PIPE-END is also closed.
+;; The handle's attrs keeps (FILE-END <thread> ERRBOX) for close-FILE*, with
+;; *copier-key* as the key.
+;; FILE-END is only used to know the direction of FILE*.
 ;; Both ends are marked close-on-exec to ensure the thread see EOF/EPIPE
 ;; even when the child process is fork/execed and running.
-(define (%make-piped-FILE* file-end pipe-end copier-thunk)
+(define (%make-piped-FILE* file-end pipe-end copier-thunk errbox)
   (unwind-protect
       (rlet1 fp (guard (e [else (close-port pipe-end) (raise e)])
                   (%set-cloexec! (port-file-number file-end))
                   (%set-cloexec! (port-file-number pipe-end))
                   (%port->FILE* file-end (port-file-number file-end)))
-        (thread-start! (make-thread copier-thunk)))
+        (let1 thread (make-thread copier-thunk)
+          (%handle-attr-push! fp *copier-key* (list file-end thread errbox))
+          (thread-start! thread)))
     (close-port file-end)))
 
 (define (port->FILE* port :key (close-original #t))
@@ -203,14 +228,18 @@
                      (when close-original
                        (close-port port))))]
         [(input-port? port)
-         (receive (in out) (sys-pipe)
-           (%make-piped-FILE*
-            in out (%make-copier port out out port close-original)))]
+         (let1 errbox (box #f)
+           (receive (in out) (sys-pipe)
+             (%make-piped-FILE*
+              in out (%make-copier port out out port close-original errbox)
+              errbox)))]
         ;; TODO: We may need to support bidirectional ports in the future.
         [else
-         (receive (in out) (sys-pipe)
-           (%make-piped-FILE*
-            out in (%make-copier in port in port close-original)))]))
+         (let1 errbox (box #f)
+           (receive (in out) (sys-pipe)
+             (%make-piped-FILE*
+              out in (%make-copier in port in port close-original errbox)
+              errbox)))]))
 
 (define-cproc %close-FILE* (handle::<native-handle>) ::<void>
   (let* ([fp::FILE* (Scm_NativeHandlePtr handle)])
@@ -221,4 +250,13 @@
 
 (define (close-FILE* handle)
   (assume (of-type? handle <FILE*>))
-  (%close-FILE* handle))
+  ;; If both fclose() and the copier fail, the latter takes precedence, for
+  ;; it's likely to be the cause of the former.
+  (unwind-protect (%close-FILE* handle)
+    (and-let1 copier (%handle-attr-ref handle *copier-key*)
+      ;; For output, wait until all data is written to the port.  The copier
+      ;; finishes since it sees EOF after fclose().  For input, we don't wait,
+      ;; for the copier may be blocked on reading the port.
+      (match-let1 (file-end thread errbox) copier
+        (when (output-port? file-end) (thread-join! thread))
+        (and-let1 e (unbox errbox) (raise e))))))

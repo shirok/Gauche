@@ -11832,6 +11832,23 @@ the @var{close-original} keyword argument.
 @c COMMON
 
 @c EN
+If @var{port} doesn't have an underlying file descriptor (e.g. a string port),
+data is passed between @var{port} and the @code{FILE*} through a pipe,
+by a dedicated thread.
+Input data may be read ahead from @var{port}, and the thread
+may still be reading @var{port} after the @code{FILE*} is closed.
+So you shouldn't read from such an input port afterwards, even
+if @var{close-original} is @code{#f}.
+@c JP
+@var{port}がファイルディスクリプタを持たない場合(文字列ポートなど)、
+@var{port}と@code{FILE*}の間のデータは、専用のスレッドによりパイプを通して
+受け渡されます。入力データは@var{port}から先読みされることがあり、また
+@code{FILE*}がクローズされた後もスレッドが@var{port}を読んでいる可能性があります。
+したがって、@var{close-original}が@code{#f}であっても、
+そのような入力ポートから後で読み出すべきではありません。
+@c COMMON
+
+@c EN
 If @var{port} has an underlying file descriptor, the @code{FILE*} is created
 on a duplicate of it, so it remains valid after @var{port} is closed.
 Buffered output in @var{port} is flushed beforehand.  On the other hand,
@@ -11874,19 +11891,59 @@ Closes the @code{FILE*} pointed to by @var{handle} by calling C's
 @code{fclose}.  Any output buffered in the @code{FILE*} is flushed.
 The @var{handle} argument must be a native handle of type @code{<FILE*>}.
 An error is signaled if it is a null pointer, or if @code{fclose} fails.
-
-Unlike @code{native-free}, this procedure doesn't keep track of
-whether @var{handle} has already been closed.  You must not
-use @var{handle} after closing it, nor call this procedure on a
-@code{FILE*} that has been closed by a foreign function;
-the consequences are undefined, just as in C.
 @c JP
 Cの@code{fclose}を呼んで、@var{handle}が指す@code{FILE*}をクローズします。
 @code{FILE*}にバッファされている出力はフラッシュされます。
 引数@var{handle}は@code{<FILE*>}型のネイティブハンドルでなければなりません。
 それがヌルポインタであった場合や、@code{fclose}が失敗した場合は
 エラーが通知されます。
+@c COMMON
 
+@c EN
+If the @code{FILE*} is created from an output port without an underlying file
+descriptor, this procedure waits until all the data is written to the
+port.  For example, you can safely call @code{get-output-string} on
+a string port after this.  An error raised while writing to the port is
+reraised from this procedure.  Note that it blocks as long as
+writing to the port blocks, or some other process (e.g. a forked
+child) keeps the @code{FILE*} open.  Don't call it while holding a lock
+that is required to write to the port, nor from a callback of the port
+(e.g. a @code{putb} procedure of a virtual port).
+If a foreign function closes the @code{FILE*}, there's no such synchronization.
+@c JP
+@code{FILE*}がファイルディスクリプタを持たない出力ポートから作られた場合、
+この手続きは全てのデータがポートに書き出されるまで待ちます。
+例えば文字列ポートなら、この後で安全に@code{get-output-string}を呼べます。
+ポートへの書き出し中に起きたエラーは、この手続きから再度通知されます。
+ポートへの書き出しがブロックしている間や、他のプロセス(forkした子プロセスなど)が
+@code{FILE*}をオープンしたままにしている間は、この手続きもブロックすることに
+注意してください。ポートへの書き出しに必要なロックを保持したまま
+呼んだり、そのポートのコールバック(仮想ポートの@code{putb}手続きなど)の中から
+呼んだりしてはいけません。
+外部関数が@code{FILE*}をクローズした場合、このような同期は行われません。
+@c COMMON
+
+@c EN
+If the @code{FILE*} is created from an input port without an underlying file
+descriptor, this procedure doesn't wait for pending input, and the port
+may be closed slightly after this procedure returns.  If reading from
+the port raised an error, the @code{FILE*} sees the end of file, and the error
+is reraised from this procedure.
+@c JP
+@code{FILE*}がファイルディスクリプタを持たない入力ポートから作られた場合、
+この手続きは読み残された入力を待ちません。元のポートは、この手続きが
+戻った少し後でクローズされることがあります。ポートからの読み出しでエラーが
+起きた場合、@code{FILE*}側からはファイルの終端に見え、
+エラーはこの手続きから再度通知されます。
+@c COMMON
+
+@c EN
+Unlike @code{native-free}, this procedure doesn't keep track of
+whether @var{handle} has already been closed.  You must not
+use @var{handle} after closing it, nor call this procedure on a
+@code{FILE*} that has been closed by a foreign function;
+the consequences are undefined, just as in C.
+@c JP
 @code{native-free}と異なり、この手続きは@var{handle}が既にクローズ済みか
 どうかを関知しません。クローズした後の@var{handle}を使ったり、
 外部関数が既にクローズした@code{FILE*}に対してこの手続きを呼んだりしては
