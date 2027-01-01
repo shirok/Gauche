@@ -52,6 +52,7 @@
 
 (inline-stub
  (.include "gauche/priv/typeP.h")
+ (.include <fcntl.h>)
 
  (declare-stub-type <native-handle> ScmNativeHandle*))
 
@@ -135,12 +136,16 @@
 (define-type <FILE*> (make-c-opaque-pointer-type 'FILE))
 
 ;; Internal fn to connect the given fd to a FILE*.  If fd is output, the caller
-;; must have flushed it before calling this.
+;; must have flushed it before calling this.  The FILE*'s fd is
+;; marked close-on-exec, for a child process has no use of it, and if it kept
+;; the fd open, the other end of a pipe or a socket couldn't see EOF.
 (define-cproc %port->FILE* (port::<port> ; only used for error messages
                             fd::<int>)
   (let* ([fd2::int -1]
          [fp::FILE* NULL])
-    (set! fd2 (dup fd))
+    (.if (defined F_DUPFD_CLOEXEC)
+      (set! fd2 (fcntl fd F_DUPFD_CLOEXEC 0))
+      (set! fd2 (dup fd)))
     (when (< fd2 0)
       (Scm_SysError "dup failed for port %S" port))
     (set! fp (fdopen fd2 (?: (SCM_IPORTP port) "r" "w")))
@@ -150,6 +155,12 @@
     (return
      (Scm_MakeNativeHandleSimple fp (.cref '<FILE*>
                                            (.module 'gauche.ffi.ffiaux))))))
+
+(define-cproc %set-cloexec! (fd::<int>) ::<void>
+  (.if (defined FD_CLOEXEC)
+    (when (< (fcntl fd F_SETFD FD_CLOEXEC) 0)
+      (Scm_SysError "fcntl(F_SETFD) failed on fd %d" fd))
+    (cast void fd)))
 
 ;; When converting non-file port to FILE*, we create a system pipe and run
 ;; the thread on the other end to read from or write to the given port.
@@ -173,9 +184,13 @@
 ;; COPIER-THUNK, which takes care of PIPE-END, the other end of the pipe.
 ;; FILE-END is closed, since FILE* uses dup'ed fd.  If %port->FILE* fails,
 ;; PIPE-END is also closed.
+;; Both ends are marked close-on-exec to ensure the thread see EOF/EPIPE
+;; even when the child process is fork/execed and running.
 (define (%make-piped-FILE* file-end pipe-end copier-thunk)
   (unwind-protect
       (rlet1 fp (guard (e [else (close-port pipe-end) (raise e)])
+                  (%set-cloexec! (port-file-number file-end))
+                  (%set-cloexec! (port-file-number pipe-end))
                   (%port->FILE* file-end (port-file-number file-end)))
         (thread-start! (make-thread copier-thunk)))
     (close-port file-end)))

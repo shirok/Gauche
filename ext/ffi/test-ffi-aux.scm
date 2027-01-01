@@ -11,6 +11,7 @@
 (use gauche.ffi)
 (use gauche.ffi.ffiaux)
 (use gauche.native-type)
+(use gauche.process)
 (use gauche.uvector)
 (use gauche.threads)
 (use gauche.vport)
@@ -102,6 +103,48 @@
            (write_file fp "abc")
            (close-FILE* fp)
            (wait-closed out))))
+
+;; FILE*'s fd and the pipe must not be inherited by child processes.
+(cond-expand
+ [gauche.os.windows]
+ [else
+  (let ()
+    (define (with-child thunk)
+      (let1 p (run-process '(sleep 30))
+        (unwind-protect (thunk)
+          (process-kill p)
+          (process-wait p))))
+    (define (run-with-timeout thunk)
+      (thread-join! (thread-start! (make-thread thunk)) 5 'timeout))
+    (test* "close-on-exec (port with fd)" "abc"
+           (receive (in out) (sys-pipe)
+             (let1 fp (port->FILE* out)
+               (with-child
+                (^[]
+                  (write_file fp "abc")
+                  (close-FILE* fp)
+                  (run-with-timeout (^[] (port->string in))))))))
+    (test* "close-on-exec (output port without fd)" #t
+           (let* ([out (open-output-string)]
+                  [fp (port->FILE* out)])
+             (with-child
+              (^[]
+                (close-FILE* fp)
+                (run-with-timeout
+                 (^[] (until (port-closed? out) (sys-nanosleep #e1e7)) #t))))))
+    (test* "close-on-exec (input port without fd)" "abc"
+           (let* ([go #f]
+                  [data '(97 98 99)]
+                  [in (make <virtual-input-port>
+                        :getb (^[]
+                                (until go (sys-nanosleep #e1e7))
+                                (if (null? data) (eof-object) (pop! data))))]
+                  [fp (port->FILE* in)])
+             (with-child
+              (^[]
+                (set! go #t)
+                (begin0 (run-with-timeout (^[] (read_file fp)))
+                  (close-FILE* fp)))))))])
 
 ;; Make dup() fail by lowering fd limit, and see if we don't leak the pipe.
 (cond-expand
