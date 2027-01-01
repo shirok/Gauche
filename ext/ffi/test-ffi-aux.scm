@@ -12,6 +12,8 @@
 (use gauche.ffi.ffiaux)
 (use gauche.native-type)
 (use gauche.uvector)
+(use gauche.threads)
+(use gauche.vport)
 (test-module 'gauche.ffi.ffiaux)
 
 ;;;---------------------------------------------------
@@ -63,6 +65,71 @@
          (write_file fp *test-content*)
          (close-FILE* fp)
          (get-output-string out)))
+
+;; The copier thread must close the original port even if copying fails.
+(let ()
+  (define (oops . _) (error "oops"))
+  ;; The port is closed asynchronously, so wait for it for up to 5s.
+  (define (wait-closed port)
+    (let loop ([n 500])
+      (cond [(port-closed? port) #t]
+            [(= n 0) #f]
+            [else (sys-nanosleep #e1e7) (loop (- n 1))])))
+  (test* "copier cleanup (large unread input)" #t
+         (let* ([in (open-input-string (make-string 1000000 #\a))]
+                [fp (port->FILE* in)])
+           (close-FILE* fp)
+           (wait-closed in)))
+  (test* "copier cleanup (small input after close-FILE*)" #t
+         (let* ([closed #f]
+                [data '(97 98 99)]
+                [in (make <virtual-input-port>
+                      :getb (^[]
+                              (until closed (sys-nanosleep #e1e7))
+                              (if (null? data) (eof-object) (pop! data))))]
+                [fp (port->FILE* in)])
+           (close-FILE* fp)
+           (set! closed #t)
+           (wait-closed in)))
+  (test* "copier cleanup (input port error)" #t
+         (let* ([in (make <virtual-input-port> :getb oops)]
+                [fp (port->FILE* in)])
+           (begin0 (wait-closed in)
+             (close-FILE* fp))))
+  (test* "copier cleanup (output port error)" #t
+         (let* ([out (make <virtual-output-port> :putb oops)]
+                [fp (port->FILE* out)])
+           (write_file fp "abc")
+           (close-FILE* fp)
+           (wait-closed out))))
+
+;; Make dup() fail by lowering fd limit, and see if we don't leak the pipe.
+(cond-expand
+ [gauche.sys.getrlimit
+  (let ()
+    (define (next-fds)
+      (receive (in out) (sys-pipe)
+        (begin0 (list (port-file-number in) (port-file-number out))
+          (close-port in)
+          (close-port out))))
+    (define (try port)
+      (let ([fds (next-fds)])
+        (receive (soft hard) (sys-getrlimit RLIMIT_NOFILE)
+          (let1 r (unwind-protect
+                      (begin
+                        (sys-setrlimit RLIMIT_NOFILE (+ (apply max fds) 1) hard)
+                        (guard (e [(<system-error> e) (~ e'errno)])
+                          (port->FILE* port)
+                          'no-error))
+                    (sys-setrlimit RLIMIT_NOFILE soft hard))
+            (list (eqv? r EMFILE)
+                  (equal? fds (next-fds))
+                  (port-closed? port))))))
+    (test* "port->FILE* dup failure (input)" '(#t #t #f)
+           (try (open-input-string "abc")))
+    (test* "port->FILE* dup failure (output)" '(#t #t #f)
+           (try (open-output-string))))]
+ [else])
 
 (test* "close-FILE* with wrong type" (test-error)
        (close-FILE* "foo"))

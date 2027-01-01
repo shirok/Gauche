@@ -151,6 +151,35 @@
      (Scm_MakeNativeHandleSimple fp (.cref '<FILE*>
                                            (.module 'gauche.ffi.ffiaux))))))
 
+;; When converting non-file port to FILE*, we create a system pipe and run
+;; the thread on the other end to read from or write to the given port.
+
+;; The thread runs "copier", which copies port but need to take care of
+;; error situations.  Here, PIPE is the port connected to the pipe,
+;; and it must be eq? to either SRC or DST.
+(define (%make-copier src dst pipe port close-original)
+  (define (close-pipe)
+    ;; If the other end is already closed, flushing the remaining data fails
+    ;; and leaves the port open.  The second attempt skips flushing.
+    (guard (e [(<system-error> e) (close-port pipe)])
+      (close-port pipe)))
+  (^[]
+    (unwind-protect
+        (unwind-protect (copy-port src dst)
+          (close-pipe))
+      (when close-original (close-port port)))))
+
+;; Connect FILE* to FILE-END of the pipe, and start a thread that runs
+;; COPIER-THUNK, which takes care of PIPE-END, the other end of the pipe.
+;; FILE-END is closed, since FILE* uses dup'ed fd.  If %port->FILE* fails,
+;; PIPE-END is also closed.
+(define (%make-piped-FILE* file-end pipe-end copier-thunk)
+  (unwind-protect
+      (rlet1 fp (guard (e [else (close-port pipe-end) (raise e)])
+                  (%port->FILE* file-end (port-file-number file-end)))
+        (thread-start! (make-thread copier-thunk)))
+    (close-port file-end)))
+
 (define (port->FILE* port :key (close-original #t))
   (assume-type port <port>)
   (when (output-port? port) (flush port))
@@ -160,25 +189,13 @@
                        (close-port port))))]
         [(input-port? port)
          (receive (in out) (sys-pipe)
-           (let1 t (make-thread (^[]
-                                  (copy-port port out)
-                                  (close-port out)
-                                  (when close-original
-                                    (close-port port))))
-             (begin0 (%port->FILE* in (port-file-number in))
-               (thread-start! t)
-               (close-port in))))]
+           (%make-piped-FILE*
+            in out (%make-copier port out out port close-original)))]
         ;; TODO: We may need to support bidirectional ports in the future.
         [else
          (receive (in out) (sys-pipe)
-           (let1 t (make-thread (^[]
-                                  (copy-port in port)
-                                  (close-port in)
-                                  (when close-original
-                                    (close-port port))))
-             (begin0 (%port->FILE* out (port-file-number out))
-               (thread-start! t)
-               (close-port out))))]))
+           (%make-piped-FILE*
+            out in (%make-copier in port in port close-original)))]))
 
 (define-cproc %close-FILE* (handle::<native-handle>) ::<void>
   (let* ([fp::FILE* (Scm_NativeHandlePtr handle)])
