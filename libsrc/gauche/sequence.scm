@@ -37,7 +37,7 @@
 
 (define-module gauche.sequence
   (extend gauche.collection)
-  (export referencer modifier subseq
+  (export referencer modifier subseq resect
           call-with-reverse-iterator call-with-reverse-iterators
           fold-right fold-left
           fold-with-index map-with-index map-to-with-index for-each-with-index
@@ -100,7 +100,7 @@
 (define-method (setter ref) ((obj <sequence>) (index <integer>) value)
   ((modifier obj) obj index value))
 
-;; subseq ----------------------------------------------
+;; subseq & resect -------------------------------------
 
 (define-method subseq ((seq <sequence>))
   (subseq seq 0 (size-of seq)))
@@ -149,7 +149,59 @@
 (define-method (setter subseq) ((seq <bitvector>) start end (vals <bitvector>))
   (bitvector-copy! seq start vals 0 (- end start)))
 
-;; sequence-copy! and sequence-fill!
+(define-method resect ((seq <sequence>) start end)
+  (let* ([siz (size-of seq)]
+         [end (or end siz)])
+    (assume (ineq 0 <= start <= end <= siz)
+      "Invalid start/end index:" (list start end))
+    (with-iterator (seq end? next)
+      (with-builder ((class-of seq) add! get)
+        (do ([index 0 (+ index 1)])
+            [(>= index start)]
+          (add! (next)))
+        (do ([index start (+ index 1)])
+            [(>= index end)]
+          (next))
+        (do ([index end (+ index 1)])
+            [(>= index siz)]
+          (add! (next)))
+        (get)))))
+
+(define-method resect ((seq <sequence>) start)
+  (resect seq start #f))
+
+(define-method resect ((lis <list>) start end)
+  (if end
+    (begin
+      (assume (<= 0 start end))
+      (let loop ([xs lis] [i start] [r '()])
+        (cond [(null? xs) (reverse r)]
+              [(zero? i) (reverse r (drop xs (- end start)))]
+              [else (loop (cdr xs) (- i 1) (cons (car xs) r))])))
+    (begin
+      (assume (<= 0 start))
+      (take* lis start))))
+
+(define-method resect ((vec <vector>) start end)
+  (let* ([siz (vector-length vec)]
+         [end (or end siz)])
+    (assume (ineq 0 <= start <= end <= siz)
+      "Invalid start/end index:" (list start end))
+    (rlet1 rvec (make-vector (- siz (- end start)))
+      (vector-copy! rvec 0 vec 0 start)
+      (vector-copy! rvec start vec end))))
+
+(define-method resect ((str <string>) start end)
+  (if end
+    (begin
+      (assume (<= 0 start end (string-length str)))
+      (string-append (string-copy str 0 start)
+                     (string-copy str end)))
+    (begin
+      (assume (<= 0 start (string-length str)))
+      (string-copy str 0 start))))
+
+;; sequence-copy! and sequence-fill! --------------------
 
 (define-method sequence-copy! ((dst <sequence>) dstart src
                                :optional (sstart 0) send)

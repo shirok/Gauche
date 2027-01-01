@@ -523,6 +523,17 @@
 (define-method coerce-to ((dst <s32vector-meta>) (src <string>))
   (string->s32vector src))
 
+;; Other sequence methods
+
+(define-method resect ((vec <uvector>) start end)
+  (let* ([siz (uvector-length vec)]
+         [end (or end siz)])
+    (assume (ineq 0 <= start <= end <= siz)
+      "Invalid start/end index:" (list start end))
+    (rlet1 rvec (make-uvector (class-of vec) (- siz (- end start)))
+      (uvector-copy! rvec 0 vec 0 start)
+      (uvector-copy! rvec start vec end))))
+
 ;;-------------------------------------------------------------
 ;; Bytevector aliases (R7RS compatibility)
 ;;

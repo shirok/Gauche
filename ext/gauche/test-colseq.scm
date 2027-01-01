@@ -458,6 +458,45 @@
 (test* "subseq (custom)" '("3" "4")
        (slot-ref (subseq (sseq 1 2 3 4 5) 2 4) 'strings))
 
+(let ()
+  ;; Each entry: name, source, and a procedure to build the expected result
+  ;; from the elements that should remain.
+  (define (test-resect name src make-expected)
+    (define (t start end . expected)
+      (test* #"resect (~name) ~start ~end" (apply make-expected expected)
+             (resect src start end)))
+    (test* #"resect (~name) 2" (make-expected 1 0)
+           (resect src 2))
+    (test* #"resect (~name) 0" (make-expected)
+           (resect src 0))
+    (test* #"resect (~name) 5" (make-expected 1 0 1 1 0)
+           (resect src 5))
+    (t 2 #f  1 0)
+    (t 1 3   1 1 0)          ; middle
+    (t 0 2   1 1 0)          ; prefix
+    (t 3 5   1 0 1)          ; suffix
+    (t 0 5)                  ; everything
+    (t 0 0   1 0 1 1 0)      ; empty ranges
+    (t 2 2   1 0 1 1 0)
+    (t 5 5   1 0 1 1 0)
+    (test* #"resect (~name) source intact" (make-expected 1 0 1 1 0)
+           (begin (resect src 1 3) src))
+    (test* #"resect (~name) start > end" (test-error)
+           (resect src 3 2))
+    (test* #"resect (~name) negative start" (test-error)
+           (resect src -1 2))
+    (test* #"resect (~name) end too large" (test-error)
+           (resect src 2 6)))
+
+  (test-resect "list" '(1 0 1 1 0) list)
+  (test-resect "vector" '#(1 0 1 1 0) vector)
+  (test-resect "bitvector" '#*10110 bitvector)
+  (test-resect "string" "10110" (^ xs (string-concatenate (map x->string xs))))
+  (test-resect "custom" (sseq 1 0 1 1 0) sseq))
+
+(test* "resect (string, multibyte)" "あえお"
+       (resect "あいうえお" 1 3))
+
 
 (let ()
   (define (run-with-seqs expect original src proc)

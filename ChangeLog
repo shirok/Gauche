@@ -1,3 +1,7 @@
+2027-01-01  Shiro Kawai  <shiro@acm.org>
+
+	* libsrc/gauche/sequence.scm (resect): Added (Idea from Cloaton).
+
 2026-12-30  Shiro Kawai  <shiro@acm.org>
 
 	* src/regexp.c (is_word_constituent, is_word_boundary): Let \b
