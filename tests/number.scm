@@ -2027,6 +2027,10 @@
 ;;------------------------------------------------------------------
 (test-section "quotient&remainder")
 
+(test* "bignum quotient by zero" (test-error) (quotient (expt 2 100) 0))
+(test* "bignum remainder by zero" (test-error) (remainder (expt 2 100) 0))
+(test* "bignum modulo by zero" (test-error) (modulo (expt 2 100) 0))
+
 (let ()
   (define (check x y)
     (test* (format "quotient&remainder ~s ~s" x y)

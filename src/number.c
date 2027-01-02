@@ -2695,6 +2695,7 @@ ScmObj Scm_Quotient(ScmObj x, ScmObj y, ScmObj *rem)
         goto BADARGY;
     } else if (SCM_BIGNUMP(x)) {
         if (SCM_INTP(y)) {
+            if (SCM_INT_VALUE(y) == 0) goto DIVBYZERO;
             long r;
             ScmObj q = Scm_BignumDivSI(SCM_BIGNUM(x), SCM_INT_VALUE(y), &r);
             if (rem) *rem = SCM_MAKE_INT(r);
@@ -2796,6 +2797,7 @@ ScmObj Scm_Modulo(ScmObj x, ScmObj y, int remp)
     } else if (SCM_BIGNUMP(x)) {
         if (SCM_INTP(y)) {
             long iy = SCM_INT_VALUE(y);
+            if (iy == 0) goto DIVBYZERO;
             long rem = Scm_BignumRemSI(SCM_BIGNUM(x), iy);
             if (!remp
                 && rem
