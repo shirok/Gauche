@@ -25837,6 +25837,31 @@ s @result{} #(#\a #\b 5 6 e)
 @end example
 @end deffn
 
+@deffn {Method} resect (seq <sequence>) start :optional end
+@c MOD gauche.sequence
+@c EN
+This is a complement of @code{subseq}; it returns a sequence of the same
+type of @var{seq}, except the elements between @var{start}-th element
+(inclusive) and @var{end}-th element (exclusive).  If @var{end} is omitted
+or @code{#f}, Elements from @var{start} to the end of the sequence is omitted.
+
+The name @code{resect} is taken from Coalton.
+@c JP
+これはある意味@code{subseq}の逆です。@var{seq}と同じ型のシーケンスで、
+@var{seq}の@var{start}番目(含む)から@var{end}番目(含まない)までの要素を取り除いた
+シーケンスを作って返します。
+@var{end}が省略されるか@code{#f}の場合は、@var{start}の手前までのシーケンスが
+返されます。
+
+この手続き名はCoaltonから取りました。
+@c COMMON
+
+@example
+(resect '(a b c d e f g) 2 5) @result{} (a b f g)
+(resect "abcdefg" 3 4)        @result{} "abcefg"
+@end example
+@end deffn
+
 @deffn {Method} sequence-copy! (dst <sequence>) dstart (src <sequence>) :optional sstart send
 @c MOD gauche.sequence
 @c EN
